@@ -97,9 +97,12 @@ namespace Dinner
         Coach _coach;
         string _pendingKey;                       // the elder: a key pressed, waiting for the hand to follow
         float _pendingAt, _jolt;
+        readonly List<GameObject> _firstPerson = new List<GameObject>();   // your own hands: only in the shots through your eyes
+        GameObject _momSpatulaHand;               // Level 1: Mom's right hand rides on the spatula, not on her
 
         void Start()
         {
+            Time.timeScale = 1f;   // a level loaded out of the flip lesson's slow motion starts at speed
             Setup();
             StartCoroutine(Run());
         }
@@ -145,11 +148,13 @@ namespace Dinner
             _steak.Build(PanCenter, new Vector3(0.35f, 0f, 1f), WorldScale * 0.95f, Pack.Pan, Pack.Steak, Pack.Spatula);
             _steak.OnPop += OnPop;
             _steak.OnSmokeStarted += OnSmoke;
+            StoveVfx.Attach(_steak);
             // who's at the stove: Mom cooking (you're small, beside her), or you, with your hands at your age
             if (Profile.Mom == MomRole.Cooks) { BuildMomCooking(); _cam.PanPose = ChildPose(); }
             else
             {
-                HoldSpatula(Profile.Hands, Profile.HandSize);
+                var mine = HoldSpatula(Profile.Hands, Profile.HandSize);
+                if (mine != null) _firstPerson.Add(mine.gameObject);
                 if (Profile.Mom == MomRole.Guides) BuildMomGuiding();
             }
             if (Profile.Mom == MomRole.Cooks || Profile.Stage == LifeStage.Kid) RestFreeHands();
@@ -166,6 +171,7 @@ namespace Dinner
             _hud.ShowOnly(Profile.ShownAtStart);   // the tutorial builds the stove HUD up as it teaches it
             _hud.SetAgeVignette(Profile.Tremor * 0.8f);
             _hud.OnServe += () => OnKey("E");
+            _hud.OnKeyPress += OnKey;
             _cam.Tremor = Profile.Tremor;
             if (Profile.Mom != MomRole.None)
             {
@@ -266,7 +272,9 @@ namespace Dinner
                 Place(Pack.Knife, parent, spot + side * new Vector3(0.21f, 0f, 0f), yaw, 0.22f);
                 Place(Pack.Soda, parent, spot + side * new Vector3(0.27f, 0f, -0.15f), 0f, 0.085f);
             }
-            var mine = new Vector3(TableCenter.x + 0.1f, top, TableCenter.z - TableSize.z * 0.5f + 0.40f);
+            // your place: well in from the near edge (the first kitchen's tablecloth hangs over its corners, so its
+            // bounds run past the table top; the plate used to end up on the drape)
+            var mine = new Vector3(TableCenter.x + 0.1f, top, TableCenter.z - Mathf.Min(TableSize.z * 0.5f - 0.35f, 0.5f));
             var myPlate = Place(Pack.Plate, parent, mine, 0f, 0.30f);
             _myPlate = myPlate != null ? myPlate.transform : null;
             Place(Pack.Fork, parent, mine + new Vector3(-0.21f, 0f, 0f), 0f, 0.22f);
@@ -328,6 +336,7 @@ namespace Dinner
         void BuildMomCooking()
         {
             var right = HoldSpatula(HandLook.Mom, 1f);
+            if (right != null) _momSpatulaHand = right.gameObject;
             var elbow = right != null ? right.transform.position : SpareBurner + new Vector3(0f, 0.3f, 0.5f);
             // she stands behind her right elbow, facing the stove (-z): her right shoulder sits over it
             float front = StoveFront != 0f ? StoveFront : PanCenter.z + 0.35f;
@@ -375,6 +384,7 @@ namespace Dinner
                 h.Reach(palm, palm - (eye + new Vector3(-0.1f, -0.45f, -0.05f)), 70f);
                 h.GripNow(0.8f);   // a fistful of sweater
                 h.transform.SetParent(_mom.transform, true);
+                _firstPerson.Add(h.gameObject);
             }
             else
             {
@@ -382,6 +392,7 @@ namespace Dinner
                 var palm = new Vector3(PanCenter.x + 0.42f, counter + 0.012f, front - 0.05f);
                 h.Reach(palm, new Vector3(0.12f, -0.35f, -1f), 30f);
                 h.GripNow(0.3f);
+                _firstPerson.Add(h.gameObject);
             }
         }
 
@@ -427,13 +438,48 @@ namespace Dinner
         void DressStove()
         {
             var parent = new GameObject("StoveProps").transform;
-            float counter = CounterSpot.y;
-            var p = new Vector3(PanCenter.x, counter, PanCenter.z);
-            Garnish.SaltShaker(parent, p + new Vector3(0.44f, 0f, -0.24f), 0.12f);
-            Garnish.Mug(parent, p + new Vector3(0.62f, 0f, -0.22f), 0.11f, new Color(0.32f, 0.45f, 0.58f), 30f);
-            Garnish.ButterDish(parent, p + new Vector3(0.56f, 0f, -0.02f), 0.2f, 10f);
-            Garnish.Tub(parent, p + new Vector3(0.5f, 0f, 0.17f), 0.11f, new Color(0.85f, 0.83f, 0.78f), true);
-            Garnish.Tub(parent, p + new Vector3(0.66f, 0f, 0.15f), 0.1f, new Color(0.62f, 0.7f, 0.66f), false);
+            var p = new Vector3(PanCenter.x, CounterSpot.y, PanCenter.z);
+            // where each goes, to the left of the pan (your left is +x): salt, mug, butter dish, herb tub, salt tub
+            Vector3[] at = { new Vector3(0.44f, 0f, -0.24f), new Vector3(0.62f, 0f, -0.22f), new Vector3(0.56f, 0f, -0.02f), new Vector3(0.5f, 0f, 0.17f), new Vector3(0.66f, 0f, 0.15f) };
+            // they need something under them: where the stove is followed by a gap (the prefab kitchens), the group
+            // slides further left until every piece lands on a counter; with none in reach, they're left out
+            var ys = new float[at.Length];
+            float shift = 0f;
+            bool fits = false;
+            for (; shift <= 1.2f && !fits; shift += 0.05f)
+            {
+                fits = true;
+                for (int i = 0; i < at.Length && fits; i++)
+                {
+                    var y = SurfaceUnder(p + at[i] + new Vector3(shift, 0f, 0f));
+                    if (y.HasValue) ys[i] = y.Value; else fits = false;
+                }
+                if (fits) break;
+            }
+            if (!fits) return;
+            Vector3 Spot(int i) => new Vector3(p.x + at[i].x + shift, ys[i], p.z + at[i].z);
+            Garnish.SaltShaker(parent, Spot(0), 0.12f);
+            Garnish.Mug(parent, Spot(1), 0.11f, new Color(0.32f, 0.45f, 0.58f), 30f);
+            Garnish.ButterDish(parent, Spot(2), 0.2f, 10f);
+            Garnish.Tub(parent, Spot(3), 0.11f, new Color(0.85f, 0.83f, 0.78f), true);
+            Garnish.Tub(parent, Spot(4), 0.1f, new Color(0.62f, 0.7f, 0.66f), false);
+        }
+
+        /// The top of the kitchen surface under `p` (a counter, a cabinet, the bar: read from renderer bounds),
+        /// if there's one within a little of p's height; null over a gap or the floor.
+        float? SurfaceUnder(Vector3 p, float below = 0.25f, float above = 0.12f)
+        {
+            if (KitchenRoot == null) return p.y;
+            float? best = null;
+            foreach (var r in KitchenRoot.GetComponentsInChildren<Renderer>())
+            {
+                if (!r.enabled) continue;
+                var b = r.bounds;
+                if (p.x < b.min.x || p.x > b.max.x || p.z < b.min.z || p.z > b.max.z) continue;
+                if (b.max.y < p.y - below || b.max.y > p.y + above) continue;
+                if (best == null || b.max.y > best.Value) best = b.max.y;
+            }
+            return best;
         }
 
         /// The round's steaks go onto a plate with sides: a friend's in turn at a dinner party, otherwise yours
@@ -446,8 +492,13 @@ namespace Dinner
             if (_plates.Length > 0) { who = (round - 1) % _plates.Length; plate = _plates[who]; }
             else { who = -2; plate = _myPlate; }
             if (plate == null) { foreach (var s in steaks) Destroy(s.gameObject); return -1; }
-            if (who == -2) for (int i = plate.childCount - 1; i >= 0; i--) Destroy(plate.GetChild(i).gameObject);   // last round's, eaten
-            var b = Props.WorldBounds(plate.gameObject);
+            // what's served sits in its own group on the plate, so clearing the last round's (eaten) leaves the
+            // plate itself: its mesh is a child too, and clearing every child used to take it away
+            var old = plate.Find("Served");
+            var b = PlateBounds(plate, old);
+            if (old != null) { old.name = "Eaten"; Destroy(old.gameObject); }
+            var served = new GameObject("Served").transform;
+            served.SetParent(plate, false);
             var center = new Vector3(b.center.x, b.max.y + 0.002f, b.center.z);
             float yaw = plate.eulerAngles.y;
             var side = Quaternion.Euler(0f, yaw, 0f);
@@ -455,7 +506,7 @@ namespace Dinner
             {
                 // cut up before it reaches the table (the elder's): strips of your steak, as pink as you left it
                 foreach (var s in steaks) Destroy(s.gameObject);
-                Garnish.SlicedSteak(plate, center + side * new Vector3(-0.01f, 0f, 0.01f), yaw + 12f, 0.12f, report.Inside, report.Outside);
+                Garnish.SlicedSteak(served, center + side * new Vector3(-0.01f, 0f, 0.01f), yaw + 12f, 0.12f, report.Inside, report.Outside);
             }
             else
                 for (int i = 0; i < steaks.Count; i++)
@@ -464,12 +515,24 @@ namespace Dinner
                     float half = Props.WorldBounds(s.gameObject).size.y * 0.5f;
                     s.rotation = Quaternion.Euler(0f, yaw + 70f + i * 14f, s.eulerAngles.z);   // keep whichever face was up
                     s.position = center + side * new Vector3(-0.03f + i * 0.02f, half, 0.03f - i * 0.06f);
-                    s.SetParent(plate, true);
+                    s.SetParent(served, true);
                 }
-            Place(Pack.Fries, plate, center + side * new Vector3(0.09f, 0f, -0.04f), yaw + 20f, 0.13f);
-            Place(Pack.Broccoli, plate, center + side * new Vector3(-0.09f, 0f, -0.07f), yaw, 0.08f);
-            Garnish.Rosemary(plate, center + side * new Vector3(-0.01f, 0.035f, 0.07f), yaw + 100f, 0.13f);
+            Place(Pack.Fries, served, center + side * new Vector3(0.09f, 0f, -0.04f), yaw + 20f, 0.13f);
+            Place(Pack.Broccoli, served, center + side * new Vector3(-0.09f, 0f, -0.07f), yaw, 0.08f);
+            Garnish.Rosemary(served, center + side * new Vector3(-0.01f, 0.035f, 0.07f), yaw + 100f, 0.13f);
             return who;
+        }
+
+        /// A plate's own bounds, leaving out whatever's on it (`food`, may be null).
+        static Bounds PlateBounds(Transform plate, Transform food)
+        {
+            Bounds b = default; bool any = false;
+            foreach (var r in plate.GetComponentsInChildren<Renderer>())
+            {
+                if (food != null && r.transform.IsChildOf(food)) continue;
+                if (any) b.Encapsulate(r.bounds); else { b = r.bounds; any = true; }
+            }
+            return any ? b : new Bounds(plate.position, Vector3.one * 0.05f);
         }
 
         Light MakeLamp(string name, Vector3 pos, Color color, float intensity, float range)
@@ -523,6 +586,22 @@ namespace Dinner
             return Pose(at, new Vector3(PanCenter.x - 0.1f, CounterSpot.y + 0.22f, PanCenter.z + 0.1f), 68f);
         }
 
+        /// The title's shot: low beside the pan on the counter side, the steaks just over the rim, the tiles behind.
+        /// Aimed a little above the pan so the steaks sit in the middle of the frame, clear of the name at the top
+        /// and the buttons at the bottom.
+        CamPose TitlePose()
+        {
+            var at = PanCenter + new Vector3(0.66f, 0.2f, 0.26f);
+            return Pose(at, PanCenter + new Vector3(0f, 0.1f, -0.03f), 32f);
+        }
+
+        /// Mom (Level 1) in or out of the picture: her body, and the hand she keeps on the spatula.
+        void ShowCook(bool on)
+        {
+            if (_mom != null) _mom.gameObject.SetActive(on);
+            if (_momSpatulaHand != null) _momSpatulaHand.SetActive(on);
+        }
+
         static CamPose Pose(Vector3 from, Vector3 lookAt, float fov)
             => new CamPose(from, Quaternion.LookRotation(lookAt - from, Vector3.up).eulerAngles, fov);
 
@@ -536,6 +615,12 @@ namespace Dinner
             _hud.SetChrome(false);
             if (Profile.ShowTitle)
             {
+                // behind the menu: a close-up of steaks sizzling in the pan, nobody in frame
+                ShowCook(false);
+                _steak.NewSteaks();
+                _steak.SetShowcase(true);   // they sizzle but don't cook, so they can't burn while the menu waits
+                _steak.SetHeat(true);
+                _cam.Cut(TitlePose());
                 _hud.ShowTitle(true);
                 bool start = false;
                 _hud.OnStart += () => start = true;
@@ -547,6 +632,8 @@ namespace Dinner
                     yield return null;
                 }
                 _hud.ShowTitle(false);
+                _steak.ClearSteaks();   // the real ones go in when the cooking starts
+                ShowCook(true);
                 _uiAudio.PlayOneShot(_chime, 0.4f);
             }
 
@@ -697,6 +784,9 @@ namespace Dinner
             _clockMinutes += rate * Time.deltaTime;
             _hud.SetClock(ClockString(), "Age " + Profile.Age);
             _day.Update(HourOfDay, Time.deltaTime, Current == Phase.Ending);
+            // your own hands belong to the shots through your eyes; in the wide shots they'd float in the air
+            bool throughYourEyes = _cam.Target == Attention.Pan || _cam.Target == Attention.Friends;
+            foreach (var h in _firstPerson) if (h != null && h.activeSelf != throughYourEyes) h.SetActive(throughYourEyes);
             HandleInput();
             Shake();
             if (_pendingKey != null && Time.time >= _pendingAt) { var k = _pendingKey; _pendingKey = null; Act(k, true); }
@@ -1088,8 +1178,8 @@ namespace Dinner
             // the counter: the cabinet beside the oven for the chopping board, the bar for milk and eggs
             var cab = Find(g.KitchenRoot, n => n == "Shelf_floor_1");
             var bar = Find(g.KitchenRoot, n => n == "Bar");
+            // (the cabinet's own top: it sits a few cm under the hob, and things set at hob height floated over it)
             g.CounterSpot = cab != null && TryBounds(cab, out var cb) ? new Vector3(cb.center.x, cb.max.y, cb.center.z) : g.PanCenter + new Vector3(-1.2f, 0f, 0f);
-            g.CounterSpot.y = counter;
             g.CounterSpot2 = bar != null && TryBounds(bar, out var bb) ? new Vector3(bb.center.x, bb.max.y, bb.center.z) : g.CounterSpot + new Vector3(-0.5f, 0f, 0f);
 
             // clear the model's own clutter wherever the game sets things down

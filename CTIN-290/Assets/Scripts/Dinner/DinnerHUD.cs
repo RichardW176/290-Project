@@ -21,6 +21,15 @@ namespace Dinner
         static readonly Color LineInk = new Color(0.78f, 0.57f, 0.27f);
 
         public event System.Action OnStart, OnQuit, OnServe;
+        /// A pan key clicked on screen ("H" "F" "S" "B"): the same as pressing it.
+        public event System.Action<string> OnKeyPress;
+
+        // the flip lesson: the crust bar of the side in the pan lit up, a tag pointing at it, slow motion at the end
+        bool _watchCrust, _crustFull;
+        float _slowMo, _ageBase;
+        RectTransform _crustTip;
+        TextMeshProUGUI _crustTipText;
+        CanvasGroup _crustTipGroup;
 
         TextMeshProUGUI _clock, _day, _round, _doneWord, _cue, _cardTitle, _cardSub, _speaker, _subtitle, _endText, _butterLabel;
         CanvasGroup _chrome, _stove, _space, _askRow, _card, _subtitleGroup, _endGroup, _title;
@@ -62,7 +71,8 @@ namespace Dinner
 
         class SideCard
         {
-            public Image Back;
+            public Image Back, Glow;          // Glow: behind the crust row, lit for the flip lesson
+            public RectTransform Card, CrustRow;
             public RectTransform[] Fill = new RectTransform[3];
             public Image[] FillImage = new Image[3];
             public float[] Shown = new float[3];
@@ -96,8 +106,11 @@ namespace Dinner
             BuildCutscene(root);
         }
 
-        /// Dark, soft edges over the whole view; SetAgeVignette fades them in.
-        static Image BuildAgeVignette(Transform root)
+        /// Dark, soft edges over the whole view; SetAgeVignette fades them in (and the flip lesson's slow motion).
+        static Image BuildAgeVignette(Transform root) => SoftEdges(root, "AgeVignette");
+
+        /// A full-screen image, clear in the middle and dark toward the edges; its colour's alpha sets how dark.
+        static Image SoftEdges(Transform parent, string name)
         {
             const int n = 128;
             var tex = new Texture2D(n, n, TextureFormat.Alpha8, false) { wrapMode = TextureWrapMode.Clamp };
@@ -111,7 +124,7 @@ namespace Dinner
                 }
             tex.SetPixels32(px);
             tex.Apply();
-            var img = Panel(Node("AgeVignette", root, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero), new Color(0.05f, 0.04f, 0.03f, 0f), 0f);
+            var img = Panel(Node(name, parent, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero), new Color(0.05f, 0.04f, 0.03f, 0f), 0f);
             img.sprite = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f));
             return img;
         }
@@ -197,13 +210,37 @@ namespace Dinner
             // the two faces of the steak
             for (int i = 0; i < 2; i++) _sides[i] = BuildSide(g, i == 0 ? "Side A" : "Side B", new Vector2(77f + i * 229f, 69f));
 
+            // the flip lesson's pointer: a tag over whichever side is in the pan, aimed down at it
+            _crustTip = At("CrustTip", g, Vector2.zero, new Vector2(183f, 400f), new Vector2(290f, 56f));
+            _crustTip.pivot = new Vector2(0.5f, 0.5f);
+            var tipArrow = At("Arrow", _crustTip, new Vector2(0.5f, 0f), new Vector2(0f, -12f), new Vector2(26f, 26f));
+            tipArrow.pivot = new Vector2(0.5f, 0.5f);
+            tipArrow.localRotation = Quaternion.Euler(0f, 0f, 45f);   // a diamond, half of it showing under the tag: a pointer
+            Panel(tipArrow, Cream, 4f);
+            Panel(_crustTip, Cream, 28f);
+            _crustTipText = Label(Fill(_crustTip), "", 30f, GoldDark, TextAlignmentOptions.Center, true);
+            _crustTipGroup = _crustTip.gameObject.AddComponent<CanvasGroup>();
+            _crustTipGroup.alpha = 0f;
+
             // pan keys, bottom right: H F S B (heat shows its level as pips)
             string[] keys = { "H", "F", "S", "B" }, words = { "Heat", "Flip", "Salt", "Butter" };
             for (int i = 0; i < 4; i++)
             {
                 var row = At("Row " + keys[i], g, new Vector2(1f, 0f), new Vector2(-228f, 277f - i * 62f), new Vector2(200f, 44f));
                 row.pivot = new Vector2(0f, 0.5f);
-                Key(row, keys[i], new Vector2(0f, 0.5f), new Vector2(0f, 0f), new Vector2(44f, 44f)).pivot = new Vector2(0f, 0.5f);
+                var cap = Key(row, keys[i], new Vector2(0f, 0.5f), new Vector2(0f, 0f), new Vector2(44f, 44f));
+                cap.pivot = new Vector2(0f, 0.5f);
+                // the key caps click, too
+                var capImage = cap.GetComponent<Image>();
+                capImage.raycastTarget = true;
+                var capButton = cap.gameObject.AddComponent<Button>();
+                capButton.targetGraphic = capImage;
+                string pressed = keys[i];
+                capButton.onClick.AddListener(() =>
+                {
+                    OnKeyPress?.Invoke(pressed);
+                    if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);   // or Enter/Space would press it again
+                });
                 var label = Outlined(Label(Node("Label", row, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(62f, 0f), new Vector2(160f, 44f)), words[i], 32f, Cream, TextAlignmentOptions.Left));
                 if (i == 3) _butterLabel = label;
                 _keyRows[keys[i]] = row;
@@ -250,9 +287,15 @@ namespace Dinner
             var body = Node("Body", card, Vector2.zero, new Vector2(1f, 0f), new Vector2(0.5f, 0f), Vector2.zero, new Vector2(0f, 207f));
             Panel(body, Cream, 16f);
             Panel(Node("Square", body, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(0f, 20f)), Cream, 0f);   // square where it meets the header
+            c.Card = card;
             for (int r = 0; r < 3; r++)
             {
+                if (r == 2)   // the crust row's glow sits behind it, a little bigger all round
+                {
+                    c.Glow = Panel(Node("CrustGlow", body, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, -40f - r * 60f), new Vector2(224f, 84f)), new Color(UIKit.Heat.r, UIKit.Heat.g, UIKit.Heat.b, 0f), 22f);   // wide enough to show round the row even when it grows
+                }
                 var row = Node("Row", body, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -15f - r * 60f), new Vector2(182f, 50f));
+                if (r == 2) { c.CrustRow = row; row.pivot = new Vector2(0.5f, 0.5f); row.anchoredPosition += new Vector2(0f, -25f); }   // centred, so it grows in place
                 Panel(row, Beige, 10f);
                 var iconAt = new Vector2(5f, 0f);
                 if (r == 0) SaltIcon(row, new Vector2(0f, 0.5f), iconAt, 42f);
@@ -309,11 +352,15 @@ namespace Dinner
         void BuildTitle(Transform root)
         {
             var bg = Node("TitleScreen", root, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
-            Panel(bg, new Color(0.13f, 0.12f, 0.12f, 0.72f), 0f).raycastTarget = true;   // the kitchen, dimmed well down under the gold
+            // behind it, a close-up of steaks in the pan: only lightly dimmed, darker toward the edges where the words are
+            Panel(bg, new Color(0.09f, 0.07f, 0.06f, 0.28f), 0f).raycastTarget = true;
+            SoftEdges(bg, "Edges").color = new Color(0.05f, 0.04f, 0.03f, 0.85f);
             _title = bg.gameObject.AddComponent<CanvasGroup>();
-            Outlined(Label(At("Name", bg, new Vector2(0.5f, 0.5f), new Vector2(0f, 165f), new Vector2(1700f, 200f)), "Everything Is At Steak", 136f, Gold, TextAlignmentOptions.Center, true), 0.12f);
-            _startButton = TitleButton(bg, "Start Game", new Vector2(0f, -130f), Gold, Cream, () => OnStart?.Invoke());
-            var quit = TitleButton(bg, "Quit Game", new Vector2(0f, -282f), new Color(0.925f, 0.85f, 0.73f), GoldDark, () => OnQuit?.Invoke());
+            // the name across the top (it shrinks to fit a narrow window), the buttons along the bottom: the steak's the middle
+            var name = Outlined(Label(Node("Name", bg, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -80f), new Vector2(-160f, 200f)), "Everything Is At Steak", 136f, Gold, TextAlignmentOptions.Center, true), 0.12f);
+            name.enableAutoSizing = true; name.fontSizeMin = 60f; name.fontSizeMax = 136f;
+            _startButton = TitleButton(bg, "Start Game", new Vector2(0f, 230f), Gold, Cream, () => OnStart?.Invoke());   // from the bottom edge
+            var quit = TitleButton(bg, "Quit Game", new Vector2(0f, 100f), new Color(0.925f, 0.85f, 0.73f), GoldDark, () => OnQuit?.Invoke());
             _startButton.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnDown = quit, selectOnUp = quit };
             quit.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnDown = _startButton, selectOnUp = _startButton };
             ShowTitle(false);
@@ -322,7 +369,8 @@ namespace Dinner
         /// A pill button; the selected one (mouse over, or arrow keys) grows a little and brightens.
         Button TitleButton(Transform parent, string label, Vector2 pos, Color fill, Color ink, UnityEngine.Events.UnityAction onClick)
         {
-            var rt = At(label.Replace(" ", "") + "Button", parent, new Vector2(0.5f, 0.5f), pos, new Vector2(336f, 104f));
+            var rt = At(label.Replace(" ", "") + "Button", parent, new Vector2(0.5f, 0f), pos, new Vector2(336f, 104f));
+            rt.pivot = new Vector2(0.5f, 0.5f);   // grows from its middle when selected
             var img = Panel(rt, fill, 30f);
             img.raycastTarget = true;
             var b = rt.gameObject.AddComponent<Button>();
@@ -429,7 +477,16 @@ namespace Dinner
         }
 
         /// 0..1: how dark the edges of the view are (the elder's eyes).
-        public void SetAgeVignette(float strength) { _ageVignette.color = new Color(0.05f, 0.04f, 0.03f, Mathf.Clamp01(strength)); }
+        public void SetAgeVignette(float strength) { _ageBase = Mathf.Clamp01(strength); }
+
+        /// The flip lesson: light up the crust bar of whichever side is in the pan and point a tag at it.
+        public void WatchCrust(bool on) { _watchCrust = on; if (!on) _crustFull = false; }
+
+        /// ... and when that bar's full: the tag says so and the bar throbs.
+        public void CrustFull(bool full) { _crustFull = full; }
+
+        /// 0..1: how far into slow motion the game is (the edges darken with it).
+        public void SetSlowMo(float amount) { _slowMo = Mathf.Clamp01(amount); }
 
         /// The storyboard panels one after another on paper, each fading in with a slow push, `seconds` apiece.
         /// Any key (or a click) moves on to the next one.
@@ -519,13 +576,14 @@ namespace Dinner
         // ------------------------------------------------------------------ per frame
         void Update()
         {
-            float dt = Time.deltaTime;
+            float dt = Time.unscaledDeltaTime;   // the HUD keeps real time, slow motion or not
             if (Time.time > _cardUntil) _cardAlphaTarget = 0f;
             _card.alpha = Mathf.MoveTowards(_card.alpha, _cardAlphaTarget, dt * (_cardAlphaTarget > 0f ? 2.5f : 2f));
             if (_endShowing) _endGroup.alpha = Mathf.MoveTowards(_endGroup.alpha, 1f, dt * 0.6f);
             _chrome.alpha = Mathf.MoveTowards(_chrome.alpha, _chromeOn && !_endShowing ? 1f : 0f, dt * 2f);
             _flash = Mathf.MoveTowards(_flash, 0f, dt * 1.5f);
             _vignette.color = new Color(0f, 0f, 0f, _flash);
+            _ageVignette.color = new Color(0.05f, 0.04f, 0.03f, Mathf.Max(_ageBase, 0.8f * _slowMo));
             UpdateTitleButtons(dt);
 
             bool atPan = _cooking && _facingPan && !_endShowing;
@@ -534,7 +592,7 @@ namespace Dinner
             _space.alpha = Mathf.MoveTowards(_space.alpha, _cooking && CanTurn && !_endShowing ? 1f : 0f, dt * 5f);
             // parts held back until they're taught fade in and pop (big, then settling); the key Mom is asking for
             // breathes, its label lit
-            float pulse = 1f + 0.14f * Mathf.Abs(Mathf.Sin(Time.time * 4.5f));
+            float pulse = 1f + 0.14f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 4.5f));
             foreach (var kv in _parts)
             {
                 var p = kv.Value;
@@ -564,6 +622,7 @@ namespace Dinner
                 _cue.text = !atPan ? "" : _steak.Smoking ? "<color=#E58A5C>it's smoking</color>" : Time.time - _steak.LastEventTime < 2.5f ? _steak.LastEvent : "";
             UpdateDoneness(dt);
             UpdateSides(dt);
+            _cue.alpha = _watchCrust ? 0f : 1f;   // the flip lesson's tag takes the cue's place over the cards
             int heat = _steak.HeatLevel == Dinner.Heat.Low ? 1 : _steak.HeatLevel == Dinner.Heat.Medium ? 2 : 3;
             for (int p = 0; p < 3; p++) _heatPips[p].color = p < heat ? (heat == 3 ? UIKit.Heat : Gold) : new Color(Cream.r, Cream.g, Cream.b, 0.35f);
             _butterLabel.text = _steak.ButterIn ? "Baste" : "Butter";
@@ -581,11 +640,13 @@ namespace Dinner
 
         void UpdateSides(float dt)
         {
+            float tipX = _crustTip.anchoredPosition.x;
             for (int i = 0; i < 2; i++)
             {
                 var v = _steak.Side(i);
                 var c = _sides[i];
-                float[] want = { v.Salted ? 1f : 0f, v.Butter, Mathf.Clamp01(v.Sear / 1.1f) };
+                // the crust bar is full at a good crust (1), so "full means flip"; past it the colour goes burnt
+                float[] want = { v.Salted ? 1f : 0f, v.Butter, Mathf.Clamp01(v.Sear) };
                 Color[] col =
                 {
                     v.Salted ? Green : Red,
@@ -603,6 +664,22 @@ namespace Dinner
                 c.Back.color = Color.Lerp(c.Back.color, v.OnPan ? Color.Lerp(Gold, UIKit.Heat, 0.45f) : Gold, 1f - Mathf.Exp(-dt * 8f));
                 c.Where.text = v.OnPan ? "in the pan" : "facing up";
                 c.Where.color = v.OnPan ? GoldLight : new Color(Cream.r, Cream.g, Cream.b, 0.6f);
+
+                // the flip lesson: the side in the pan has its crust bar lit, breathing while it fills, throbbing once full
+                bool watch = _watchCrust && v.OnPan;
+                float t = Time.unscaledTime;
+                float glow = !watch ? 0f : _crustFull ? 0.75f + 0.25f * Mathf.Abs(Mathf.Sin(t * 7f)) : 0.35f + 0.3f * Mathf.Abs(Mathf.Sin(t * 3f));
+                c.Glow.color = new Color(UIKit.Heat.r, UIKit.Heat.g, UIKit.Heat.b, Mathf.MoveTowards(c.Glow.color.a, glow, dt * 4f));
+                float grow = !watch ? 1f : _crustFull ? 1.1f + 0.05f * Mathf.Sin(t * 7f) : 1.05f;
+                c.CrustRow.localScale = Vector3.Lerp(c.CrustRow.localScale, Vector3.one * grow, 1f - Mathf.Exp(-dt * 12f));
+                if (watch) tipX = c.Card.anchoredPosition.x + c.Card.rect.width * 0.5f;
+            }
+            _crustTipGroup.alpha = Mathf.MoveTowards(_crustTipGroup.alpha, _watchCrust && _parts["Sides"].Shown ? 1f : 0f, dt * 4f);
+            if (_watchCrust)
+            {
+                float bob = 6f * Mathf.Sin(Time.unscaledTime * (_crustFull ? 8f : 3.5f));
+                _crustTip.anchoredPosition = new Vector2(Mathf.Lerp(_crustTip.anchoredPosition.x, tipX, 1f - Mathf.Exp(-dt * 10f)), 400f + bob);
+                _crustTipText.text = _crustFull ? "Full! Press F" : "Flip when this fills";
             }
         }
     }

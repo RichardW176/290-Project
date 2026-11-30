@@ -203,12 +203,31 @@ namespace Dinner
             _steaks = new[] { MakeSteak(new Vector3(-0.075f, 0f, 0.0f), 96f, seed), MakeSteak(new Vector3(0.075f, 0f, -0.01f), 264f, seed + 1) };
             if (_butterPat != null) Destroy(_butterPat.gameObject);
             if (_rosemary != null) Destroy(_rosemary.gameObject);
-            Served = false; ButterIn = false; Baste = 0f; Flips = 0;
+            Served = false; ButterIn = false; Baste = 0f; Flips = 0; Showcase = false;
             _residual = 0f; _butterOnHigh = 0f; _smoking = false;
             LastEvent = ""; LastEventTime = -99f;
             _nextPop = Time.time + UnityEngine.Random.Range(PopIntervalMin, PopIntervalMax);
             _grease.Emit(12);
             _oneShot.PlayOneShot(_popClip, 0.6f);
+        }
+
+        /// The title screen's steaks: nicely browned both sides, and while this is on they sizzle (sound, steam,
+        /// spitting) without cooking, so they never burn however long the menu sits there.
+        public bool Showcase { get; private set; }
+
+        public void SetShowcase(bool on)
+        {
+            Showcase = on;
+            if (!on) return;
+            foreach (var s in _steaks) { s.A.Sear = s.B.Sear = 0.9f; s.A.Done = s.B.Done = 0.55f; }
+        }
+
+        /// Take the steaks out without plating them (the title screen's pair); the pan stays empty until NewSteaks().
+        public void ClearSteaks()
+        {
+            foreach (var s in _steaks) if (s.Root != null) Destroy(s.Root.gameObject);
+            _steaks = new Steak[0];
+            Showcase = false;
         }
 
         /// Hand the steaks over for plating; the pan stays empty until NewSteaks().
@@ -346,7 +365,8 @@ namespace Dinner
         void Update()
         {
             float dt = Time.deltaTime;
-            bool cooking = HeatOn && !Served && _steaks.Length > 0;
+            bool cooking = HeatOn && !Served && _steaks.Length > 0;   // sizzling: the sound, steam and spitting
+            bool cooks = cooking && !Showcase;                         // ... and actually cooking
             float heat = cooking ? HeatMultiplier * (ButterIn ? 1.1f : 1f) : 0f;
             float sear = cooking ? SearRate * SearMultiplier * (ButterIn ? 1.2f : 1f) : 0f;
             bool anyCharring = false;
@@ -354,7 +374,7 @@ namespace Dinner
 
             foreach (var s in _steaks)
             {
-                if (cooking)
+                if (cooks)
                 {
                     s.Down.Done += PanSideRate * heat * dt;
                     s.Down.Sear = Mathf.Min(1.3f, s.Down.Sear + sear * (s.Down.Sear < 1f ? 1f : 0.35f) * dt);   // a crust darkens slower than it forms
@@ -402,14 +422,14 @@ namespace Dinner
             }
 
             // butter can only take so much of a hot pan
-            _butterOnHigh = cooking && ButterIn && HeatLevel == Heat.High ? _butterOnHigh + dt : Mathf.Max(0f, _butterOnHigh - dt);
+            _butterOnHigh = cooks && ButterIn && HeatLevel == Heat.High ? _butterOnHigh + dt : Mathf.Max(0f, _butterOnHigh - dt);
 
             // sound + steam follow the heat; smoke follows neglect
             float d = Doneness;
             _sizzle.volume = Mathf.MoveTowards(_sizzle.volume, cooking ? 0.3f + 0.25f * HeatMultiplier + 0.2f * (ButterIn ? 1f : 0f) : 0f, dt * 0.8f);
-            _sizzle.pitch = 0.85f + 0.2f * HeatMultiplier;
+            _sizzle.pitch = (0.85f + 0.2f * HeatMultiplier) * Mathf.Lerp(0.6f, 1f, Time.timeScale);   // slow motion sounds slow too
             var em = _steam.emission; em.rateOverTime = cooking ? 6f + 14f * HeatMultiplier : 0f;
-            bool smokingNow = cooking && (anyCharring || _butterOnHigh > 20f);
+            bool smokingNow = cooks && (anyCharring || _butterOnHigh > 20f);
             var sm = _smoke.emission; sm.rateOverTime = smokingNow ? 10f + 40f * Mathf.Clamp01((d - 1.1f) * 3f + (_butterOnHigh > 20f ? 0.4f : 0f)) : 0f;
             if (smokingNow && !_smoking) { _smoking = true; _oneShot.PlayOneShot(_alarmClip, 0.6f); OnSmokeStarted?.Invoke(); }
             if (!smokingNow) _smoking = false;

@@ -64,8 +64,10 @@ namespace Dinner
                 () => { while (_steak.HeatLevel != Heat.High) _steak.CycleHeat(); }, "There. All the way up.");
             yield return Line("A pinch of salt on top. That part's my job.", 2.4f, () => _steak.Season());
             _hud.Reveal("Sides");
-            yield return Wait("Those cards are the two sides. We wait for a brown crust on the one underneath.", () => _steak.DownSear >= 0.75f || _steak.Doneness >= 0.45f, 30f);
-            yield return Ask("F", "See the brown edge? Flip them!", 8f, () => _steak.Flip(), "Like that. You'll do it next time.");
+            _hud.WatchCrust(true);
+            yield return Wait("These two cards are the two sides of the steak. Watch the glowing bar: when it fills up, it's time to flip.", () => _steak.DownSear >= 1f, 60f);
+            yield return FlipWhenFull();
+            _hud.WatchCrust(false);
             yield return Line("Salt this side too.", 2f, () => _steak.Season());
             yield return Line("And butter. Watch how I spoon it over.", 2.2f, () => _steak.AddButter());
             for (int i = 0; i < 3; i++) { yield return new WaitForSeconds(0.8f); _steak.AddButter(); }
@@ -104,6 +106,42 @@ namespace Dinner
             yield return new WaitForSeconds(1.8f);
         }
 
+        /// The crust bar's full: the moment slows nearly to a stop and waits for you to flip. She doesn't do this one
+        /// for you; she keeps asking. Time comes back up to speed the moment you press F (or click it).
+        IEnumerator FlipWhenFull()
+        {
+            Expected = "F"; _pressed = false;
+            _hud.Reveal("F");
+            _hud.HighlightKey("F");
+            _hud.CrustFull(true);
+            _hud.Flash(0.12f);
+            Say("It's full! Flip them!" + Press("F"), 1.6f);
+            float since = 0f;
+            while (!_pressed)
+            {
+                Time.timeScale = Mathf.MoveTowards(Time.timeScale, SlowMotion, Time.unscaledDeltaTime * 2.5f);
+                _hud.SetSlowMo(Mathf.InverseLerp(1f, SlowMotion, Time.timeScale));
+                since += Time.unscaledDeltaTime;
+                if (since > 6f) { since = 0f; Say("Go on, press F!" + Press("F"), 1.2f); _hud.Flash(0.1f); }
+                yield return null;
+            }
+            Expected = "";
+            _hud.HighlightKey("");
+            _hud.WatchCrust(false);   // straight away: lit on the other side now, it would read as "flip again"
+            while (Time.timeScale < 1f)
+            {
+                Time.timeScale = Mathf.MoveTowards(Time.timeScale, 1f, Time.unscaledDeltaTime * 4f);
+                _hud.SetSlowMo(Mathf.InverseLerp(1f, SlowMotion, Time.timeScale));
+                yield return null;
+            }
+            _hud.SetSlowMo(0f);
+            Say(Praise() + " You flipped it yourself.", 1.2f);
+            yield return new WaitForSeconds(1.4f);
+        }
+
+        /// How slow the flip moment gets (Time.timeScale).
+        public const float SlowMotion = 0.15f;
+
         static string Praise()
         {
             string[] p = { "Good!", "That's it.", "Perfect.", "Just like that." };
@@ -126,7 +164,7 @@ namespace Dinner
             if (s == null || s.Served || !s.HasSteaks) return "";
             if (s.Smoking) { key = "H"; return "Too hot! Turn it down."; }
             if (s.Flips == 0 && !s.UpSalted) { key = "S"; return "Salt the top before anything else."; }
-            if (s.Flips == 0 && s.DownSear >= 0.75f) { key = "F"; return "See that brown edge? Flip it."; }
+            if (s.Flips == 0 && s.DownSear >= 0.95f) { key = "F"; return "The crust bar's full. Flip it."; }
             if (s.Flips > 0 && !s.UpSalted) { key = "S"; return "Salt this side too."; }
             if (s.Doneness >= 0.64f) { key = "E"; return "It's in the green. Plate it!"; }
             if (s.Flips > 0 && !s.ButterIn && s.Doneness >= 0.3f) { key = "B"; return "Now a knob of butter."; }

@@ -11,7 +11,7 @@ eye height at the stove, your hands, who's beside you, the room, and how steady 
 
 | Level | Scene | Stage | Room (kitchen) | Mom | Your hands |
 |---|---|---|---|---|---|
-| 1 | `DinnerPrototype` | Child, 6 | Home (isometric kitchen) | **cooks**; you watch from counter height and press the key she asks for (H, F, E), she does the rest. Take too long and she does it herself. | small, red sleeve, on the counter edge |
+| 1 | `DinnerPrototype` | Child, 6 | Home (isometric kitchen) | **cooks**; you watch from counter height and press the key she asks for (H, F, E), she does the rest. Take too long and she does it herself — except the flip (below). | small, red sleeve, on the counter edge |
 | 2 | `Level2` | Kid, 12 | Home again | **points**: stands beside you, reaches in, and says what's next — salting, flipping, butter, basting | small, green hoodie, one on the spatula |
 | 3 | `Level3` | Young adult, 20 | Dorm (Cartoon Flat Kitchen until the dorm exists) | — | adult; the fridge shot every round |
 | 4 | `Level4` | Old, 78 | Apartment (Cartoon Flat Kitchen until the apartment exists) | — | age spots, cardigan; the spatula trembles, each key lands a moment late, and a flip, salt or baste can slip. The steak comes to the table sliced. |
@@ -21,6 +21,17 @@ when she asks for heat, the side cards when she explains them, Flip when she say
 when she explains the green, Serve when she asks you to take it off (Salt and Butter stay hidden; she does
 those). Level 2 starts with what Level 1 taught; Salt and Butter pop in with Mom's first tip about them.
 Levels 3–4 show everything. Per level: `ShownAtStart` on the Life Stage asset (`H F S B E Bar Sides`).
+
+**The flip lesson (Level 1).** When the side cards appear, the crust bar of the side in the pan glows and a
+tag over its card says *Flip when this fills*. The crust bar is full at a good crust, so "full means flip"
+holds in every level. When it fills, the game eases into slow motion (`Coach.SlowMotion`, 0.15×; the edges
+darken, the sizzle drops in pitch), the tag says *Full! Press F*, the F key pulses, and Mom waits for you —
+she doesn't flip this one herself, she asks again every few seconds. Press F (or click the F key on screen:
+all the pan keys click) and time comes back up to speed.
+
+**The title screen** (Level 1) sits over a close-up of two browned steaks sizzling in the pan, from the side
+(`DinnerGame.TitlePose`); Mom steps out of frame until Start. The steaks sizzle without cooking
+(`SteakCooking.SetShowcase`), so they never burn however long the menu waits.
 Anything still hidden also appears the first time you press its key.
 
 Each level's settings are a **Life Stage** asset in `Assets/Resources/LifeStages/` (Child, Kid, Adult,
@@ -43,7 +54,7 @@ The evening plays as the storyboard's six shots:
 
 | Shot | What you see | Where |
 |---|---|---|
-| 1 | Title over the dimmed house: *Everything Is At Steak*, **Start Game** / **Quit Game** (mouse, arrows + Enter; Esc quits) | `DinnerHUD.BuildTitle` |
+| 1 | Title over a side-on close-up of steaks sizzling in the pan: *Everything Is At Steak* across the top, **Start Game** / **Quit Game** along the bottom (mouse, arrows + Enter; Esc quits) | `DinnerHUD.BuildTitle`, `DinnerGame.TitlePose` |
 | 2 | *They're here* — over the two friends' shoulders, across the table | `_tablePose` in `ComputePoses` |
 | 3 | The isometric cutaway with the HUD up: round box, evening bar, clock and day | `IntroPose`, `DinnerHUD` top bar |
 | 4 | Every round: the fridge opens, your hand takes the steak tray off the middle shelf | `Fridge` in `Shots.cs` |
@@ -118,6 +129,18 @@ Built in code by `DinnerHUD` after the HUD mockup (1920×1080 reference); palett
 
 Fonts: `DinnerGame.DisplayFont` (headings, keys, Serve, Raw/Burnt) and `TextFont` (labels, subtitles) take
 any TMP font asset; empty means TextMesh Pro's LiberationSans (bold for the display role).
+
+## Things that only show when they should
+
+- **Your hands** (on the spatula, the free one, the child's on Mom's sweater) are only shown in the shots
+  through your eyes (the stove, turning to the table); in the wide shots they'd float in the air.
+- **The stove effects** placed in the first two kitchens (`StoveFlame`, `SizzlingOilSplatter`, `BlackSmoke`)
+  are run by `StoveVfx`: the flame with the burner (bigger on high), the spitting oil and steam while steaks
+  sizzle, every smoke only while something's burning. Their look and placement are the scene's.
+- **Served food** goes in a `Served` group on the plate, cleared each round; the plate's own mesh is a child
+  of it too. Your place is set well in from the table's near edge.
+- **Props by the stove** check for a counter under them (`SurfaceUnder`) and slide left until they're all on
+  one; the prefab kitchens have a gap beside the oven.
 
 ## Props from the packs
 

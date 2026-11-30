@@ -58,6 +58,8 @@ namespace Dinner
             _headPivot = Visuals.Empty("HeadPivot", t, new Vector3(0f, 1.56f, 0f)).transform;
             Visuals.Primitive(PrimitiveType.Sphere, "Head", _headPivot, new Vector3(0f, 0.12f, 0f), new Vector3(0.21f, 0.24f, 0.22f), skin);
             Visuals.Primitive(PrimitiveType.Sphere, "Hair", _headPivot, new Vector3(0f, 0.165f, -0.025f), new Vector3(0.226f, 0.2f, 0.23f), hair);
+            // down the back of her head to the nape: from behind (the wide shots) the bare skin there read as a blank face
+            Visuals.Primitive(PrimitiveType.Sphere, "HairBack", _headPivot, new Vector3(0f, 0.095f, -0.035f), new Vector3(0.222f, 0.18f, 0.2f), hair);
             Visuals.Primitive(PrimitiveType.Sphere, "Bun", _headPivot, new Vector3(0f, 0.2f, -0.125f), new Vector3(0.11f, 0.1f, 0.1f), hair);
             Visuals.Primitive(PrimitiveType.Cube, "EyeL", _headPivot, new Vector3(-0.045f, 0.13f, 0.1f), new Vector3(0.025f, 0.03f, 0.02f), dark);
             Visuals.Primitive(PrimitiveType.Cube, "EyeR", _headPivot, new Vector3(0.045f, 0.13f, 0.1f), new Vector3(0.025f, 0.03f, 0.02f), dark);
