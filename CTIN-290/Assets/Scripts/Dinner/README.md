@@ -1,9 +1,43 @@
 # Everything Is At Steak — steak prototype
 
 Open `Assets/Scenes/DinnerPrototype.unity` and press Play. Everything except the kitchen model is built
-at runtime by `DinnerGame` (friends, pan, steaks, HUD, walls, lamps, audio), so the scene stays tiny.
+at runtime by `DinnerGame` (Mom, your hands, pan, steaks, HUD, walls, lamps, audio), so the scenes stay tiny.
 
-## The evening
+## A life in four levels
+
+Time passes between the levels, not through dialogue: the same cook at four ages. What changes is your
+eye height at the stove, your hands, who's beside you, the room, and how steady your hands are.
+[N] on a level's ending loads the next one; the last ending lists every level's score ("A life in steaks").
+
+| Level | Scene | Stage | Room (kitchen) | Mom | Your hands |
+|---|---|---|---|---|---|
+| 1 | `DinnerPrototype` | Child, 6 | Home (isometric kitchen) | **cooks**; you watch from counter height and press the key she asks for (H, F, E), she does the rest. Take too long and she does it herself. | small, red sleeve, on the counter edge |
+| 2 | `Level2` | Kid, 12 | Home again | **points**: stands beside you, reaches in, and says what's next — salting, flipping, butter, basting | small, green hoodie, one on the spatula |
+| 3 | `Level3` | Young adult, 20 | Dorm (Cartoon Flat Kitchen until the dorm exists) | — | adult; the fridge shot every round |
+| 4 | `Level4` | Old, 78 | Apartment (Cartoon Flat Kitchen until the apartment exists) | — | age spots, cardigan; the spatula trembles, each key lands a moment late, and a flip, salt or baste can slip. The steak comes to the table sliced. |
+
+**The stove HUD builds up as it's taught.** Level 1 starts with only Mom's speech box: the Heat key appears
+when she asks for heat, the side cards when she explains them, Flip when she says flip, the Raw-to-Burnt bar
+when she explains the green, Serve when she asks you to take it off (Salt and Butter stay hidden; she does
+those). Level 2 starts with what Level 1 taught; Salt and Butter pop in with Mom's first tip about them.
+Levels 3–4 show everything. Per level: `ShownAtStart` on the Life Stage asset (`H F S B E Bar Sides`).
+Anything still hidden also appears the first time you press its key.
+
+Each level's settings are a **Life Stage** asset in `Assets/Resources/LifeStages/` (Child, Kid, Adult,
+Elder), picked by `DinnerGame.Stage` in the scene. Edit them in the Inspector: place, age, intro and ending
+text, the storyboard panels shown before the level, number of steaks, fridge on/off, eye height, hand
+size and colours, age spots, tremor, reaction delay, whether the steak comes sliced. (If an asset goes missing,
+`LifeStageProfile.Defaults` has the same values.)
+
+**Storyboard cutscenes**: the panels from the storyboard sheet are in `Assets/Art/Storyboard/`
+(`L1_Family`, `L2_HomeTitle`, …), cut from the scan and upscaled. A level's `Cutscene` list plays before
+its kitchen, one panel at a time on paper (any key moves on). They're low-resolution placeholders: export
+the drawings at full size and overwrite the files under the same names to sharpen them.
+
+**Dialogue** (the friends at the table, Space to turn and listen, Q) is switched off by
+`DinnerGame.Dialogue`; the code is still there, and ticking it brings the dinner party back.
+
+## The evening (shot by shot)
 
 The evening plays as the storyboard's six shots:
 
@@ -20,8 +54,13 @@ The fridge in the FBX is a solid box, so for shot 4 its body is swapped for an o
 food, and the lower door is reparented to a hinge and swung out; everything is put back after the shot.
 During shot 6 the friends sit back (`FriendCharacter.SitBack`) so their arms don't cover the plates.
 
+With the life stages: shot 1 (the title) is Level 1's only; the stage's storyboard panels play next;
+shot 2 needs the dinner party (`Dialogue`); shot 3 shows the place and age; shot 4 only where the stage
+has `Fridge` on (the dorm); shot 6 is straight down onto your own plate. The table below is the dinner
+party as it was.
+
 1. **Intro** — shots 1–3.
-2. **Cooking, in rounds** (`SteaksToCook`, default 3). Each round opens on the fridge, then you stand at the stove. The steaks cook in real
+2. **Cooking, in rounds** (the stage's `Steaks`). Each round opens on the fridge, then you stand at the stove. The steaks cook in real
    time whether you look at them or not; the friends talk (sparsely) in real time whether you listen or not.
    - `H` cycles the burner: **high** builds a crust fast and burns fast, **low** is safe but slow —
      the evening drifts while you wait. Medium is medium.
@@ -41,7 +80,9 @@ During shot 6 the friends sit back (`FriendCharacter.SitBack`) so their arms don
 
 ## Tuning knobs (on the `DinnerGame` component)
 
-- `SteaksToCook`, `RatingSeconds` — how many rounds, how long the rating card stays up.
+- `Stage` — which Life Stage asset the level plays (see above); `NextLevel` — the scene [N] loads.
+- `RatingSeconds` — how long the rating card stays up. (Rounds, start time and the rest per level are on
+  the Life Stage assets.)
 - `CookingMinutesPerSecond` — how fast the wall clock moves (the light dims with it).
 - `WorldScale` — the kitchen model is ~1.4× life size; friends and camera heights scale with it.
 - `PanCenter`, `TableCenter`, `SeatHeight` — found from the model at startup; override if the model changes.
@@ -52,6 +93,7 @@ During shot 6 the friends sit back (`FriendCharacter.SitBack`) so their arms don
   ~25 s; a careful high-heat steak takes about a minute, a low-heat one well over two.
 - The rating scores doneness (45%), crust (20%), salt (15%), basting (10%) and evenness (10%).
 - Dialogue lives in `ConversationScript.cs` — three short beats, some filler, one-line verdicts.
+  Mom's lines (Levels 1–2) are in `Coach.cs`: the tutorial script (`MomCooks`) and the tips (`NextTip`).
 
 ## HUD
 

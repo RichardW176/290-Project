@@ -1,0 +1,38 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 40cb0e108ec34f3786f1c7d4e6d1d243, type: 3}
+  m_Name: Kid
+  m_EditorClassIdentifier: Assembly-CSharp::Dinner.LifeStageProfile
+  Stage: 1
+  Place: Home
+  Age: 12
+  IntroLine: "Mom says you're old enough to cook it yourself. She's staying close anyway."
+  StartHour: 18
+  Cutscene:
+  - {fileID: 2800000, guid: d4bb1af6991c4a0ca468ca3ed33c2694, type: 3}
+  PanelSeconds: 3.2
+  ShowTitle: 0
+  Steaks: 2
+  Fridge: 0
+  Sliced: 0
+  Mom: 2
+  ShownAtStart: H F E Bar Sides
+  EyeHeight: 1.38
+  HandSize: 0.78
+  Skin: {r: 0.9, g: 0.72, b: 0.6, a: 1}
+  Sleeve: {r: 0.3, g: 0.52, b: 0.42, a: 1}
+  Cuff: {r: 0.36, g: 0.6, b: 0.5, a: 1}
+  AgeSpots: 0
+  Tremor: 0
+  Reaction: 0
+  EndHeading: "She only helped a little."
+  EndLine: "Home, age 12."

@@ -11,8 +11,10 @@ namespace Dinner.EditorTools
     {
         static readonly string[] Levels =
         {
-            "Assets/Scenes/DinnerPrototype.unity",   // level 1: the isometric kitchen
-            "Assets/Scenes/Level2.unity",            // level 2: the L2&3 Cartoon Flat Kitchen
+            "Assets/Scenes/DinnerPrototype.unity",   // level 1, a child: Home (the isometric kitchen), Mom cooks
+            "Assets/Scenes/Level2.unity",            // level 2, a kid: Home again, Mom points
+            "Assets/Scenes/Level3.unity",            // level 3, young adult: the Dorm (the Cartoon Flat Kitchen for now)
+            "Assets/Scenes/Level4.unity",            // level 4, old: the Apartment (the Cartoon Flat Kitchen for now)
         };
 
         static DinnerBuildScenes() => EditorApplication.delayCall += Ensure;

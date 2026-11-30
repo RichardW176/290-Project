@@ -20,6 +20,8 @@ namespace Dinner
     {
         public CamPose IntroPose, PanPose, FriendsPose, ShotPose;   // ShotPose: whatever one-off shot is up (the table, the fridge, a plate)
         public float TurnSeconds = 0.75f;
+        /// 0..1: a fine, fast unsteadiness on top of the breathing drift (the elder's view).
+        public float Tremor;
 
         public Attention Target { get; private set; } = Attention.Intro;
         public float FriendsBlend { get; private set; }
@@ -63,6 +65,12 @@ namespace Dinner
             // breathing: a little drift so the fixed poses don't feel like a security camera
             var sway = new Vector3(Mathf.Sin(t * 0.6f) * 0.006f, Mathf.Sin(t * 1.3f) * 0.005f, 0f);
             var swayRot = Quaternion.Euler(Mathf.Sin(t * 0.9f) * 0.35f, Mathf.Sin(t * 0.55f) * 0.5f, 0f);
+            if (Tremor > 0f && Target != Attention.Intro)
+            {
+                float n(float seed, float hz) => (Mathf.PerlinNoise(t * hz, seed) - 0.5f) * 2f;
+                sway += new Vector3(n(1.3f, 5.1f), n(7.7f, 4.6f), 0f) * 0.004f * Tremor;
+                swayRot *= Quaternion.Euler(n(3.1f, 5.6f) * 0.7f * Tremor, n(5.9f, 4.9f) * 0.7f * Tremor, 0f);
+            }
 
             float k = 1f - Mathf.Exp(-Time.deltaTime * (4f / Mathf.Max(0.05f, TurnSeconds)));
             transform.position = Vector3.Lerp(transform.position, p.Position + sway, k);

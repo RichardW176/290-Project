@@ -35,17 +35,21 @@ namespace Dinner
         [NonSerialized] public Renderer FridgeBody, FridgeDoor;                    // found by KitchenLayout; null if the model has no fridge
 
         [Header("Level")]
-        public string DayName = "Friday";
+        [Tooltip("Which age of the cook this level is. Its settings (place, age, eye height, hands, Mom, cutscene, steaks) " +
+                 "are the asset of the same name in Resources/LifeStages.")]
+        public LifeStage Stage = LifeStage.Child;
         public string NextLevel = "Level2";            // scene loaded with N on the ending card; ignored if it isn't in Build Settings
         public bool UseSceneCameraForIntro;            // the establishing shot (shot 3) is wherever Main Camera sits in the scene
+        [Tooltip("The old dinner party: friends at the table talking, Space to turn and listen, Q to ask. Off since the life-stages version.")]
+        public bool Dialogue;
         [NonSerialized] public bool PrefabKitchen;     // set by KitchenLayout: a kitchen assembled from named prefabs (Oven, Table_1, ...)
+        [HideInInspector] public float StoveFront;     // z of the stove's front edge, found by KitchenLayout
+        public LifeStageProfile Profile { get; private set; }
 
         [Header("Clock")]
-        public int StartHour = 19;
         public float CookingMinutesPerSecond = 0.6f;
 
         [Header("Rounds")]
-        public int SteaksToCook = 3;
         public float RatingSeconds = 5f;
 
         [Serializable]
@@ -81,9 +85,16 @@ namespace Dinner
         float _clockMinutes;
         bool _forcedServe;
         Transform[] _plates = new Transform[0];   // one per friend, filled by DressTable
+        Transform _myPlate;                       // yours: every steak lands here when there are no friends
         Fridge _fridge;
         CamPose _tablePose;
         CamPose? _sceneIntroPose;
+        Mother _mom;
+        Hand _momPointer, _momRestHand;           // Level 2: the hand she points with, and its place at her side
+        int _momPointerSide;
+        Coach _coach;
+        string _pendingKey;                       // the elder: a key pressed, waiting for the hand to follow
+        float _pendingAt, _jolt;
 
         void Start()
         {
@@ -94,6 +105,8 @@ namespace Dinner
         // ------------------------------------------------------------------ build the world
         void Setup()
         {
+            Profile = LifeStageProfile.Load(Stage);
+            Hand.Look = Profile.Hands;
             if (KitchenRoot == null)
             {
                 var k = GameObject.Find("Isometric Kitchen Scene");
@@ -129,49 +142,34 @@ namespace Dinner
             _steak.Build(PanCenter, new Vector3(0.35f, 0f, 1f), WorldScale * 0.95f, Pack.Pan, Pack.Steak, Pack.Spatula);
             _steak.OnPop += OnPop;
             _steak.OnSmokeStarted += OnSmoke;
-            HoldSpatula();
-            DressStove();
-            if (FridgeBody != null && FridgeDoor != null) _fridge = Fridge.Build(this, FridgeBody, FridgeDoor);
-
-            // the friends: two on the kitchen's own chairs along the far side, one at the end of the table
-            _talk = new GameObject("Conversation").AddComponent<Conversation>();
-            _talk.transform.position = TableCenter;
-            _friends = new FriendCharacter[3];
-            float farZ = TableCenter.z + TableSize.z * 0.5f - 0.06f;
-            var seats = new List<(Vector3 pos, Vector3 facing)>();
-            if (ChairSeats.Count >= 2)
-            {
-                seats.Add((new Vector3(ChairSeats[0].x, FloorY, farZ), Vector3.back));
-                seats.Add((new Vector3(ChairSeats[1].x, FloorY, farZ), Vector3.back));
-                seats.Add((new Vector3(TableCenter.x - TableSize.x * 0.5f - 0.02f, FloorY, TableCenter.z + 0.15f), Vector3.right));
-            }
+            // who's at the stove: Mom cooking (you're small, beside her), or you, with your hands at your age
+            if (Profile.Mom == MomRole.Cooks) { BuildMomCooking(); _cam.PanPose = ChildPose(); }
             else
             {
-                float[] xs = { -0.6f, 0f, 0.6f };
-                foreach (var x in xs) seats.Add((new Vector3(TableCenter.x + x * (TableSize.x / 2.05f), FloorY, farZ), Vector3.back));
+                HoldSpatula(Profile.Hands, Profile.HandSize);
+                if (Profile.Mom == MomRole.Guides) BuildMomGuiding();
             }
-            for (int i = 0; i < 3; i++)
-            {
-                var go = new GameObject("Friend_" + ConversationScript.Names[i]);
-                go.transform.position = seats[i].pos;
-                go.transform.localScale = Vector3.one * WorldScale;
-                var f = go.AddComponent<FriendCharacter>();
-                f.Build(ConversationScript.Names[i], i, ConversationScript.ShirtColors[i], (SeatHeight - FloorY) / WorldScale, seats[i].facing);
-                _friends[i] = f;
-                go.SetActive(false);   // they arrive during the intro
-            }
-            if (ChairSeats.Count >= 2) BuildChair(_friends[2]);   // the model only has two chairs
+            if (Profile.Mom == MomRole.Cooks || Profile.Stage == LifeStage.Kid) RestFreeHands();
+            DressStove();
+            if (Profile.Fridge && FridgeBody != null && FridgeDoor != null) _fridge = Fridge.Build(this, FridgeBody, FridgeDoor);
+
+            if (Dialogue) BuildFriends();
             DressTable();
             DressCounter();
-            _talk.Friends = _friends;
-            _talk.PlayerFocus = _cam.PanPose.Position;
-            _talk.IsAttending = () => _cam.AttendingFriends;
-            _talk.OnBeatEnded += OnBeatEnded;
-            _talk.OnLaughter += OnLaughter;
 
             _hud = new GameObject("HUD").AddComponent<DinnerHUD>();
             _hud.Build(DisplayFont, TextFont);
-            _hud.OnServe += () => { if (Current == Phase.Cooking && _cam.Target == Attention.Pan && !_cam.Turning) _steak.Serve(); };
+            _hud.CanTurn = Dialogue;
+            _hud.ShowOnly(Profile.ShownAtStart);   // the tutorial builds the stove HUD up as it teaches it
+            _hud.SetAgeVignette(Profile.Tremor * 0.8f);
+            _hud.OnServe += () => OnKey("E");
+            _cam.Tremor = Profile.Tremor;
+            if (Profile.Mom != MomRole.None)
+            {
+                _coach = gameObject.AddComponent<Coach>();
+                _coach.Setup(_hud, _steak, _mom);
+                if (_mom != null && _momPointer != null) _coach.SetPointer(_momPointer, _momRestHand, _momPointerSide, () => PanCenter + new Vector3(0.02f, 0.15f, -0.04f) * WorldScale);
+            }
 
             _uiAudio = gameObject.AddComponent<AudioSource>();
             _uiAudio.spatialBlend = 0f;
@@ -249,8 +247,9 @@ namespace Dinner
         {
             var parent = new GameObject("TableSetting").transform;
             float top = TableCenter.y + 0.004f;
-            _plates = new Transform[_friends.Length];
-            for (int i = 0; i < _friends.Length; i++)
+            int guests = _friends != null ? _friends.Length : 0;
+            _plates = new Transform[guests];
+            for (int i = 0; i < guests; i++)
             {
                 var f = _friends[i].transform;
                 bool endSeat = i == 2 && ChairSeats.Count >= 2;
@@ -265,7 +264,8 @@ namespace Dinner
                 Place(Pack.Soda, parent, spot + side * new Vector3(0.27f, 0f, -0.15f), 0f, 0.085f);
             }
             var mine = new Vector3(TableCenter.x + 0.1f, top, TableCenter.z - TableSize.z * 0.5f + 0.40f);
-            Place(Pack.Plate, parent, mine, 0f, 0.30f);
+            var myPlate = Place(Pack.Plate, parent, mine, 0f, 0.30f);
+            _myPlate = myPlate != null ? myPlate.transform : null;
             Place(Pack.Fork, parent, mine + new Vector3(-0.21f, 0f, 0f), 0f, 0.22f);
             Place(Pack.Knife, parent, mine + new Vector3(0.21f, 0f, 0f), 0f, 0.22f);
 
@@ -304,19 +304,119 @@ namespace Dinner
             for (int i = 0; i < 3; i++) Place(Pack.Egg, parent, CounterSpot2 + new Vector3(0.15f + i * 0.07f, 0f, (i % 2) * 0.03f), 0f, 0.06f);
         }
 
-        /// Your hand on the spatula's handle, the forearm coming in from where you stand. It rides along on a flip.
-        void HoldSpatula()
+        /// A hand on the spatula's handle, the forearm coming in from where the cook stands. It rides along on a flip.
+        /// `size`: 1 for an adult's hand, less for a child's.
+        Hand HoldSpatula(HandLook look, float size)
         {
             var sp = _steak.Spatula;
-            if (sp == null) return;
+            if (sp == null) return null;
             var b = Props.WorldBounds(sp.gameObject);
             var handleDir = _steak.transform.forward;   // the pan's handle points at the cook; so does the spatula's
             var grip = b.center + handleDir * (Vector3.Dot(b.extents, new Vector3(Mathf.Abs(handleDir.x), 0f, Mathf.Abs(handleDir.z))) * 0.75f) + Vector3.up * 0.02f;
-            var hand = Hand.Build("SpatulaHand", WorldScale);
-            var elbow = grip + handleDir * 0.42f + Vector3.left * 0.12f + Vector3.up * 0.22f;
+            var hand = Hand.Build("SpatulaHand", WorldScale * size, look);
+            var elbow = grip + (handleDir * 0.42f + Vector3.left * 0.12f + Vector3.up * 0.22f) * size;
             hand.Reach(grip, grip - elbow, -20f);
             hand.GripNow(0.85f);
             hand.transform.SetParent(sp, true);
+            return hand;
+        }
+
+        /// Level 1: Mom at the stove, her right hand on the spatula, her left on the pan's handle.
+        void BuildMomCooking()
+        {
+            var right = HoldSpatula(HandLook.Mom, 1f);
+            var elbow = right != null ? right.transform.position : SpareBurner + new Vector3(0f, 0.3f, 0.5f);
+            // she stands behind her right elbow, facing the stove (-z): her right shoulder sits over it
+            float front = StoveFront != 0f ? StoveFront : PanCenter.z + 0.35f;
+            var floor = new Vector3(elbow.x + 0.2f * WorldScale, FloorY, Mathf.Max(elbow.z + 0.06f * WorldScale, front + 0.17f * WorldScale));
+            _mom = Mother.Build(floor, Vector3.back, WorldScale);
+            if (right != null) _mom.AttachHand(Mother.Right, right);
+            var left = Hand.Build("MomHandL", WorldScale, HandLook.Mom);
+            var palm = _steak.HandleGrip != Vector3.zero ? _steak.HandleGrip : PanCenter + _steak.transform.forward * 0.3f;
+            left.Reach(palm, palm - _mom.ShoulderPosition(Mother.Left), 15f);
+            left.GripNow(0.8f);
+            left.transform.SetParent(_mom.transform, true);
+            _mom.AttachHand(Mother.Left, left);
+            _mom.LookAt(PanCenter);
+        }
+
+        /// Level 2: Mom beside you on the pan's side of the stove (the spatula's side is yours), reaching in to point.
+        void BuildMomGuiding()
+        {
+            float front = StoveFront != 0f ? StoveFront : PanCenter.z + 0.35f;
+            var floor = new Vector3(PanCenter.x + 0.78f * WorldScale, FloorY, front + 0.3f * WorldScale);
+            _mom = Mother.Build(floor, new Vector3(-1f, 0f, -0.35f), WorldScale);
+            _mom.LookAt(PanCenter);
+            // the arm nearer the pan does the pointing; until then both hang at her sides
+            _momPointerSide = (_mom.ShoulderPosition(Mother.Left) - PanCenter).sqrMagnitude < (_mom.ShoulderPosition(Mother.Right) - PanCenter).sqrMagnitude ? Mother.Left : Mother.Right;
+            _momRestHand = _mom.RestHand(_momPointerSide);
+            _mom.RestHand(1 - _momPointerSide);
+            _momPointer = Hand.Build("MomPointer", WorldScale, HandLook.Mom);
+            _momPointer.GripNow(0.15f);
+            _momPointer.gameObject.SetActive(false);
+        }
+
+        /// A small child's hand holding the back of Mom's sweater (Level 1); a kid's free hand beside the stove
+        /// (Level 2, the other one's on the spatula).
+        void RestFreeHands()
+        {
+            float counter = CounterSpot.y;
+            float front = StoveFront != 0f ? StoveFront : PanCenter.z + 0.35f;
+            float size = WorldScale * Profile.HandSize;
+            if (Profile.Mom == MomRole.Cooks && _mom != null)
+            {
+                // her left hip, at the back (she faces -z; her left is toward you)
+                var eye = _cam.PanPose.Position;
+                var palm = _mom.transform.TransformPoint(new Vector3(-0.17f, 0.9f, -0.12f));
+                var h = Hand.Build("HandHoldingMom", size);
+                h.Reach(palm, palm - (eye + new Vector3(-0.1f, -0.45f, -0.05f)), 70f);
+                h.GripNow(0.8f);   // a fistful of sweater
+                h.transform.SetParent(_mom.transform, true);
+            }
+            else
+            {
+                var h = Hand.Build("FreeHand", size);
+                var palm = new Vector3(PanCenter.x + 0.42f, counter + 0.012f, front - 0.05f);
+                h.Reach(palm, new Vector3(0.12f, -0.35f, -1f), 30f);
+                h.GripNow(0.3f);
+            }
+        }
+
+        /// The old dinner party: two friends on the kitchen's own chairs along the far side, one at the end of the table.
+        void BuildFriends()
+        {
+            _talk = new GameObject("Conversation").AddComponent<Conversation>();
+            _talk.transform.position = TableCenter;
+            _friends = new FriendCharacter[3];
+            float farZ = TableCenter.z + TableSize.z * 0.5f - 0.06f;
+            var seats = new List<(Vector3 pos, Vector3 facing)>();
+            if (ChairSeats.Count >= 2)
+            {
+                seats.Add((new Vector3(ChairSeats[0].x, FloorY, farZ), Vector3.back));
+                seats.Add((new Vector3(ChairSeats[1].x, FloorY, farZ), Vector3.back));
+                seats.Add((new Vector3(TableCenter.x - TableSize.x * 0.5f - 0.02f, FloorY, TableCenter.z + 0.15f), Vector3.right));
+            }
+            else
+            {
+                float[] xs = { -0.6f, 0f, 0.6f };
+                foreach (var x in xs) seats.Add((new Vector3(TableCenter.x + x * (TableSize.x / 2.05f), FloorY, farZ), Vector3.back));
+            }
+            for (int i = 0; i < 3; i++)
+            {
+                var go = new GameObject("Friend_" + ConversationScript.Names[i]);
+                go.transform.position = seats[i].pos;
+                go.transform.localScale = Vector3.one * WorldScale;
+                var f = go.AddComponent<FriendCharacter>();
+                f.Build(ConversationScript.Names[i], i, ConversationScript.ShirtColors[i], (SeatHeight - FloorY) / WorldScale, seats[i].facing);
+                _friends[i] = f;
+                go.SetActive(false);   // they arrive during the intro
+            }
+            if (ChairSeats.Count >= 2) BuildChair(_friends[2]);   // the model only has two chairs
+            _talk.Friends = _friends;
+            _talk.PlayerFocus = _cam.PanPose.Position;
+            _talk.IsAttending = () => _cam.AttendingFriends;
+            _talk.OnBeatEnded += OnBeatEnded;
+            _talk.OnLaughter += OnLaughter;
         }
 
         /// What's out on the counter by the stove (shot 5): salt and a mug behind the pan, the butter dish
@@ -333,25 +433,36 @@ namespace Dinner
             Garnish.Tub(parent, p + new Vector3(0.66f, 0f, 0.15f), 0.1f, new Color(0.62f, 0.7f, 0.66f), false);
         }
 
-        /// The round's steaks go onto one friend's plate, with sides. Yours stays empty. Returns whose plate (-1: none).
-        int PlateRound(int round)
+        /// The round's steaks go onto a plate with sides: a friend's in turn at a dinner party, otherwise yours
+        /// (the plate from the round before is cleared first). Returns whose plate: a friend's index, -2 for
+        /// yours, -1 for none.
+        int PlateRound(int round, SteakReport report)
         {
             var steaks = _steak.TakeSteaks();
-            int who = (round - 1) % Mathf.Max(1, _plates.Length);
-            var plate = _plates.Length > 0 ? _plates[who] : null;
+            int who; Transform plate;
+            if (_plates.Length > 0) { who = (round - 1) % _plates.Length; plate = _plates[who]; }
+            else { who = -2; plate = _myPlate; }
             if (plate == null) { foreach (var s in steaks) Destroy(s.gameObject); return -1; }
+            if (who == -2) for (int i = plate.childCount - 1; i >= 0; i--) Destroy(plate.GetChild(i).gameObject);   // last round's, eaten
             var b = Props.WorldBounds(plate.gameObject);
             var center = new Vector3(b.center.x, b.max.y + 0.002f, b.center.z);
             float yaw = plate.eulerAngles.y;
             var side = Quaternion.Euler(0f, yaw, 0f);
-            for (int i = 0; i < steaks.Count; i++)
+            if (Profile.Sliced)
             {
-                var s = steaks[i];
-                float half = Props.WorldBounds(s.gameObject).size.y * 0.5f;
-                s.rotation = Quaternion.Euler(0f, yaw + 70f + i * 14f, s.eulerAngles.z);   // keep whichever face was up
-                s.position = center + side * new Vector3(-0.03f + i * 0.02f, half, 0.03f - i * 0.06f);
-                s.SetParent(plate, true);
+                // cut up before it reaches the table (the elder's): strips of your steak, as pink as you left it
+                foreach (var s in steaks) Destroy(s.gameObject);
+                Garnish.SlicedSteak(plate, center + side * new Vector3(-0.01f, 0f, 0.01f), yaw + 12f, 0.12f, report.Inside, report.Outside);
             }
+            else
+                for (int i = 0; i < steaks.Count; i++)
+                {
+                    var s = steaks[i];
+                    float half = Props.WorldBounds(s.gameObject).size.y * 0.5f;
+                    s.rotation = Quaternion.Euler(0f, yaw + 70f + i * 14f, s.eulerAngles.z);   // keep whichever face was up
+                    s.position = center + side * new Vector3(-0.03f + i * 0.02f, half, 0.03f - i * 0.06f);
+                    s.SetParent(plate, true);
+                }
             Place(Pack.Fries, plate, center + side * new Vector3(0.09f, 0f, -0.04f), yaw + 20f, 0.13f);
             Place(Pack.Broccoli, plate, center + side * new Vector3(-0.09f, 0f, -0.07f), yaw, 0.08f);
             Garnish.Rosemary(plate, center + side * new Vector3(-0.01f, 0.035f, 0.07f), yaw + 100f, 0.13f);
@@ -369,11 +480,26 @@ namespace Dinner
 
         void ComputePoses()
         {
-            float eye = FloorY + 1.62f * WorldScale;
+            float eye = FloorY + Profile.EyeHeight * WorldScale;
             var standing = new Vector3(PanCenter.x + 0.1f, eye, PanCenter.z + 0.78f);
             var friendsFocus = new Vector3(TableCenter.x, FloorY + 1.25f * WorldScale, TableCenter.z + 0.45f);   // chest height across the table
-            // at the pan you lean in over the stove and look down at it, the counter things off to the left (shot 5)
-            _cam.PanPose = Pose(new Vector3(PanCenter.x + 0.1f, PanCenter.y + 0.98f, PanCenter.z + 0.62f), PanCenter + new Vector3(0.14f, 0f, -0.06f), 56f);
+            float front = StoveFront != 0f ? StoveFront : PanCenter.z + 0.35f;
+            if (Profile.Mom == MomRole.Cooks)
+            {
+                // Level 1 is placed once Mom is (ChildPose); until then, a step back from the stove at child height
+                var at = new Vector3(PanCenter.x + 0.5f, Mathf.Max(eye, CounterSpot.y + 0.12f), front + 1f);
+                _cam.PanPose = Pose(at, new Vector3(PanCenter.x, CounterSpot.y + 0.3f, PanCenter.z), 68f);
+            }
+            else
+            {
+                // at the pan you lean in over the stove and look down at it, the counter things off to the left (shot 5);
+                // how high you stand and how far you lean in is your age: a kid close and low, an old cook stooped in
+                float lean = Profile.Stage == LifeStage.Kid ? 0.5f : Profile.Stage == LifeStage.Elder ? 0.55f : 0.62f;
+                var at = new Vector3(PanCenter.x + 0.1f, Mathf.Max(eye, PanCenter.y + 0.45f), PanCenter.z + lean);
+                // a shaky hand is the point of the old cook's view: look a little toward the spatula so it's in frame
+                var look = PanCenter + (Profile.Tremor > 0f ? new Vector3(-0.1f, 0f, -0.04f) : new Vector3(0.14f, 0f, -0.06f));
+                _cam.PanPose = Pose(at, look, Profile.Stage == LifeStage.Kid ? 60f : 56f);
+            }
             _cam.FriendsPose = Pose(standing, friendsFocus, 60f);
             var intro = new Vector3(TableCenter.x - 3.7f, FloorY + 3.4f, TableCenter.z + 3.2f);
             _cam.IntroPose = _sceneIntroPose ?? Pose(intro, (TableCenter + PanCenter) * 0.5f + Vector3.up * 0.2f, 34f);
@@ -384,99 +510,137 @@ namespace Dinner
             _tablePose = Pose(new Vector3(midX, FloorY + 1.62f * WorldScale, back), new Vector3(midX, TableCenter.y, TableCenter.z - 0.25f), 70f);
         }
 
+        /// Level 1 at the stove: a small child a step behind Mom, at her elbow on the pan's side. Eyes just over the
+        /// counter, so the pan is nearly at eye level past her arm and she towers on the right.
+        CamPose ChildPose()
+        {
+            var m = _mom.transform.position;
+            float eye = Mathf.Max(FloorY + Profile.EyeHeight * WorldScale, CounterSpot.y + 0.12f);
+            var at = new Vector3(PanCenter.x + 0.75f, eye, m.z + 0.7f);
+            return Pose(at, new Vector3(PanCenter.x - 0.1f, CounterSpot.y + 0.22f, PanCenter.z + 0.1f), 68f);
+        }
+
         static CamPose Pose(Vector3 from, Vector3 lookAt, float fov)
             => new CamPose(from, Quaternion.LookRotation(lookAt - from, Vector3.up).eulerAngles, fov);
 
         // ------------------------------------------------------------------ the evening
         IEnumerator Run()
         {
-            // --- shot 1: the title, over the house at dusk
+            int steaks = Mathf.Max(1, Profile.Steaks);
+
+            // --- shot 1: the title, over the house at dusk (the first level only)
             Current = Phase.Title;
             _hud.SetChrome(false);
-            _hud.ShowTitle(true);
-            bool start = false;
-            _hud.OnStart += () => start = true;
-            _hud.OnQuit += Quit;
-            while (!start)
+            if (Profile.ShowTitle)
             {
-                var kb = Keyboard.current;
-                if (kb != null && kb.escapeKey.wasPressedThisFrame) Quit();
-                yield return null;
+                _hud.ShowTitle(true);
+                bool start = false;
+                _hud.OnStart += () => start = true;
+                _hud.OnQuit += Quit;
+                while (!start)
+                {
+                    var kb = Keyboard.current;
+                    if (kb != null && kb.escapeKey.wasPressedThisFrame) Quit();
+                    yield return null;
+                }
+                _hud.ShowTitle(false);
+                _uiAudio.PlayOneShot(_chime, 0.4f);
             }
-            _hud.ShowTitle(false);
-            _uiAudio.PlayOneShot(_chime, 0.4f);
 
-            // --- shot 2: they're here — over their shoulders, across the table
+            // --- the storyboard: this stage's drawn panels, before the kitchen
+            yield return _hud.PlayCutscene(Profile.Cutscene, Profile.PanelSeconds);
+
+            // --- shot 2: they're here — over their shoulders, across the table (the dinner party only)
             Current = Phase.Intro;
-            foreach (var f in _friends) f.gameObject.SetActive(true);
-            _cam.Cut(_tablePose);
-            _hud.ShowCard("They're here.", DayName + ". You've been practising this steak.", 3.4f);
-            yield return new WaitForSeconds(3.8f);
+            if (_friends != null)
+            {
+                foreach (var f in _friends) f.gameObject.SetActive(true);
+                _cam.Cut(_tablePose);
+                _hud.ShowCard("They're here.", "You've been practising this steak.", 3.4f);
+                yield return new WaitForSeconds(3.8f);
+            }
 
-            // --- shot 3: the whole kitchen, the evening laid out on the HUD
+            // --- shot 3: the whole kitchen: where you are, and how old
             _cam.Set(Attention.Intro, instant: true);
             _hud.SetChrome(true);
-            _hud.SetRound("Dinner for three");
-            _hud.ShowCard("", "Three friends. " + SteaksToCook + " rounds of steak. The pan is already hot.", 3.4f);
-            yield return new WaitForSeconds(3.8f);
+            _hud.SetRound(Profile.Place);
+            _hud.ShowCard(Profile.Place + "<size=60%><alpha=#99>   age " + Profile.Age, Profile.IntroLine, 3.8f);
+            yield return new WaitForSeconds(4.2f);
 
-            for (Round = 1; Round <= SteaksToCook; Round++)
+            for (Round = 1; Round <= steaks; Round++)
             {
                 // --- shot 4: into the fridge for the steaks
                 Current = Phase.Fetch;
-                _hud.SetRound("Steak " + Round + " <alpha=#80>of " + SteaksToCook);
-                if (Round > 1) _hud.ShowCard("Steak " + Round + " of " + SteaksToCook, "", 2.2f);
+                _hud.SetRound(steaks > 1 ? "Steak " + Round + " <alpha=#80>of " + steaks : Profile.Place);
+                if (Round > 1) _hud.ShowCard("Steak " + Round + " of " + steaks, "", 2.2f);
                 if (_fridge != null) yield return _fridge.Play(_cam, Round == 1 ? 3.2f : 2.6f);
 
                 // --- shot 5: the stove
                 _cam.Set(Attention.Pan, instant: true);
                 if (Round == 1)
                 {
-                    _talk.StartCookingTalk(ConversationScript.CookingBeats());
-                    _hud.ShowCard("", "Cook both sides. Serve when the bar is in the green.", 4f, 270f);   // up under the bar, off the pan
+                    if (_talk != null) _talk.StartCookingTalk(ConversationScript.CookingBeats());
+                    if (Profile.Mom == MomRole.None)
+                        _hud.ShowCard("", "Cook both sides. Serve when the bar is in the green.", 4f, 270f);   // up under the bar, off the pan
                 }
                 Current = Phase.Cooking;
                 _forcedServe = false;
                 _steak.NewSteaks();
                 _steak.SetHeat(true);
 
+                if (Profile.Mom == MomRole.Cooks) yield return _coach.MomCooks();
+                if (Profile.Mom == MomRole.Guides) _coach.Tips(true);
                 while (!_steak.Served)
                 {
                     if (_steak.Doneness > 1.5f && !_forcedServe)
                     {
                         _forcedServe = true;
-                        _talk.Interject(ConversationScript.Maya, "Chef— that one's done. Plate it.");
+                        if (_talk != null) _talk.Interject(ConversationScript.Maya, "Chef— that one's done. Plate it.");
+                        else if (_coach != null) _coach.Say("That one's done. Plate it!");
                         StartCoroutine(ForceServeSoon(6f));
                     }
                     yield return null;
                 }
+                if (_coach != null) { _coach.Tips(false); _coach.Hush(); }
+                _pendingKey = null;
 
                 // --- shot 6: the plate, from above, while the table rates it
                 Current = Phase.Rating;
                 var report = _steak.Report();
                 Reports.Add(report);
-                var plate = PlateRound(Round);
-                if (plate >= 0) { _cam.Cut(PlatePose(plate)); foreach (var f in _friends) f.SitBack(true); }
+                var plate = PlateRound(Round, report);
+                if (plate != -1) { _cam.Cut(PlatePose(plate)); if (_friends != null) foreach (var f in _friends) f.SitBack(true); }
                 _uiAudio.PlayOneShot(_chime, 0.5f);
-                _hud.ShowRating(Round, SteaksToCook, report, RatingSeconds);
-                var verdict = ConversationScript.SteakVerdict(report);
-                _talk.Interject(UnityEngine.Random.Range(0, 3), verdict[UnityEngine.Random.Range(0, verdict.Length)]);
+                _hud.ShowRating(Round, steaks, report, RatingSeconds);
+                if (_talk != null)
+                {
+                    var verdict = ConversationScript.SteakVerdict(report);
+                    _talk.Interject(UnityEngine.Random.Range(0, 3), verdict[UnityEngine.Random.Range(0, verdict.Length)]);
+                }
+                else if (_coach != null) _coach.Say(MomVerdict(report), 1.6f);
                 yield return new WaitForSeconds(RatingSeconds + 0.5f);
-                foreach (var f in _friends) f.SitBack(false);
+                if (_coach != null) _coach.Hush();
+                if (_friends != null) foreach (var f in _friends) f.SitBack(false);
             }
 
             // --- goodnight
             Current = Phase.Ending;
-            _talk.Stop();
-            string clock = ClockString();
+            if (_talk != null) _talk.Stop();
             _hud.ClearSubtitle();
-            _hud.ShowCard("", "Coats. Hugs at the door.", 3.5f);
-            yield return new WaitForSeconds(2f);
-            foreach (var f in _friends) f.gameObject.SetActive(false);
+            if (_friends != null)
+            {
+                _hud.ShowCard("", "Coats. Hugs at the door.", 3.5f);
+                yield return new WaitForSeconds(2f);
+                foreach (var f in _friends) f.gameObject.SetActive(false);
+            }
             _cam.Set(Attention.Intro, instant: true);   // and back out: the house from the street, lights low
             yield return new WaitForSeconds(2f);
+            int sum = 0;
+            foreach (var r in Reports) sum += r.Score;
+            LifeLog.Record(Profile, Reports.Count > 0 ? Mathf.RoundToInt(sum / (float)Reports.Count) : 0);
             bool hasNext = !string.IsNullOrEmpty(NextLevel) && Application.CanStreamedLevelBeLoaded(NextLevel);
-            _hud.ShowEnd(Reports, _talk.Caught, _talk.Missed, clock, hasNext);
+            _hud.ShowEnd(Profile.EndHeading, Profile.EndLine, Reports, _talk != null ? _talk.Caught : null, _talk != null ? _talk.Missed : null,
+                hasNext, hasNext ? null : LifeLog.Entries);
 
             while (true)
             {
@@ -487,12 +651,22 @@ namespace Dinner
             }
         }
 
-        /// Straight down onto a friend's plate, their side at the bottom of the frame: fork left, knife right.
+        /// What Mom says when the plate comes out.
+        static string MomVerdict(SteakReport r)
+        {
+            if (r.Burnt) return "Well. We'll open a window.";
+            if (r.Score >= 85) return "Look at that. Better than mine.";
+            if (r.Score >= 65) return "That's a good steak. Really.";
+            return "Next time it'll be even better.";
+        }
+
+        /// Straight down onto a plate, its diner's side at the bottom of the frame: fork left, knife right.
+        /// `who`: a friend's index, or -2 for your own plate.
         CamPose PlatePose(int who)
         {
-            var plate = _plates[who];
+            var plate = who >= 0 ? _plates[who] : _myPlate;
             var c = Props.WorldBounds(plate.gameObject).center;
-            var away = _friends[who].transform.forward;
+            var away = who >= 0 ? _friends[who].transform.forward : Vector3.forward;   // you sit on the near side, facing +z
             var pos = c + Vector3.up * 1.0f;   // above the diners' heads with a long lens: heads fall outside the frame, hands and cutlery stay
             return new CamPose(pos, Quaternion.LookRotation(Vector3.down, away).eulerAngles, 30f);
         }
@@ -518,9 +692,11 @@ namespace Dinner
             if (_hud == null) return;
             float rate = Current == Phase.Fetch || Current == Phase.Cooking || Current == Phase.Rating ? CookingMinutesPerSecond : 0f;
             _clockMinutes += rate * Time.deltaTime;
-            _hud.SetClock(ClockString(), DayName);
+            _hud.SetClock(ClockString(), "Age " + Profile.Age);
             EveningLight();
             HandleInput();
+            Shake();
+            if (_pendingKey != null && Time.time >= _pendingAt) { var k = _pendingKey; _pendingKey = null; Act(k, true); }
             UpdateHud();
         }
 
@@ -531,30 +707,88 @@ namespace Dinner
             if (Current != Phase.Cooking) return;   // the other shots play out on their own
 
             bool atPan = _cam.Target == Attention.Pan;
-            if (kb.spaceKey.wasPressedThisFrame || kb.tabKey.wasPressedThisFrame)
+            if (Dialogue && (kb.spaceKey.wasPressedThisFrame || kb.tabKey.wasPressedThisFrame))
                 _cam.Set(atPan ? Attention.Friends : Attention.Pan);
 
-            bool action = kb.hKey.wasPressedThisFrame || kb.fKey.wasPressedThisFrame || kb.sKey.wasPressedThisFrame || kb.bKey.wasPressedThisFrame || kb.eKey.wasPressedThisFrame;
-            if (atPan && !_cam.Turning)
-            {
-                if (kb.hKey.wasPressedThisFrame) _steak.CycleHeat();
-                if (kb.fKey.wasPressedThisFrame) _steak.Flip();
-                if (kb.sKey.wasPressedThisFrame) _steak.Season();
-                if (kb.bKey.wasPressedThisFrame) _steak.AddButter();
-                if (kb.eKey.wasPressedThisFrame) _steak.Serve();
-            }
-            else if (action)
-            {
-                _cam.Set(Attention.Pan);   // you have to turn back first; that costs you the sentence
-            }
+            if (kb.hKey.wasPressedThisFrame) OnKey("H");
+            if (kb.fKey.wasPressedThisFrame) OnKey("F");
+            if (kb.sKey.wasPressedThisFrame) OnKey("S");
+            if (kb.bKey.wasPressedThisFrame) OnKey("B");
+            if (kb.eKey.wasPressedThisFrame) OnKey("E");
 
-            if (!atPan && kb.qKey.wasPressedThisFrame && _talk.AskWhatWasThat()) _hud.Flash(0.15f);
+            if (_talk != null && !atPan && kb.qKey.wasPressedThisFrame && _talk.AskWhatWasThat()) _hud.Flash(0.15f);
+        }
+
+        /// A pan key (H F S B) or Serve (E), from the keyboard or the Serve button.
+        void OnKey(string key)
+        {
+            if (Current != Phase.Cooking) return;
+            if (_cam.Target != Attention.Pan || _cam.Turning)
+            {
+                if (Dialogue) _cam.Set(Attention.Pan);   // you have to turn back first; that costs you the sentence
+                return;
+            }
+            if (Profile.Mom == MomRole.Cooks)
+            {
+                // you're six: you press what Mom asks for, when she asks
+                if (_coach.Allows(key)) { Act(key, false); _coach.Pressed(key); }
+                else _hud.PanCue("Mom's got it. Watch for now.", 1.6f);
+                return;
+            }
+            if (Profile.Reaction > 0f)
+            {
+                // old hands: the key goes in, the hand follows a moment later (one move at a time)
+                if (_pendingKey != null) return;
+                _pendingKey = key;
+                _pendingAt = Time.time + Profile.Reaction * UnityEngine.Random.Range(0.7f, 1.4f);
+                return;
+            }
+            Act(key, false);
+        }
+
+        /// Do what a key does. `steadiness`: whether a shaky hand gets a chance to fumble it.
+        void Act(string key, bool steadiness)
+        {
+            if (Current != Phase.Cooking || _steak.Served) return;
+            _hud.Reveal(key);   // found it yourself before anyone showed you: it's on screen from now on
+            float slip = steadiness ? Profile.Tremor : 0f;
+            bool fumble(float chance) => UnityEngine.Random.value < chance * slip;
+            switch (key)
+            {
+                case "H": _steak.CycleHeat(); break;
+                case "F":
+                    if (fumble(0.45f)) { _jolt = 1f; _hud.PanCue("Your hand shakes. The spatula skates off the steak.", 2.2f); }
+                    else _steak.Flip();
+                    break;
+                case "S":
+                    if (fumble(0.4f)) { _jolt = 0.6f; _hud.PanCue("Most of the salt misses the pan.", 2.2f); }
+                    else _steak.Season();
+                    break;
+                case "B":
+                    if (_steak.ButterIn && fumble(0.45f)) { _jolt = 0.7f; _hud.PanCue("The spoon wobbles. Butter on the stovetop.", 2.2f); }
+                    else _steak.AddButter();
+                    break;
+                case "E": _steak.Serve(); break;
+            }
+        }
+
+        /// The elder's hand on the spatula: a fine, constant tremor, and a jolt when a move slips.
+        void Shake()
+        {
+            if (Profile.Tremor <= 0f || _steak == null) return;
+            _jolt = Mathf.MoveTowards(_jolt, 0f, Time.deltaTime * 1.6f);
+            float t = Time.time, amp = Profile.Tremor * (1f + 3f * _jolt);
+            float n(float seed, float hz) => (Mathf.PerlinNoise(t * hz, seed) - 0.5f) * 2f;
+            _steak.SpatulaShake = new Vector3(n(0.3f, 6.2f), n(2.1f, 5.4f) * 0.5f, n(4.7f, 6.8f)) * 0.006f * amp;   // pan-local: ~6 mm
+            _steak.SpatulaShakeEuler = new Vector3(n(6.1f, 5.9f), n(8.3f, 6.6f), n(9.9f, 5.1f)) * 2.5f * amp;
         }
 
         void UpdateHud()
         {
             // the stove HUD only while cooking; its pan half flips away as soon as you turn to the table
-            _hud.SetStove(Current == Phase.Cooking, _cam.Target == Attention.Pan, _talk.AskableBeat != null, _steak);
+            _hud.SetStove(Current == Phase.Cooking, _cam.Target == Attention.Pan, _talk != null && _talk.AskableBeat != null, _steak);
+            if (_pendingKey != null) _hud.PanCue("…", 0.2f);   // the hand still on its way
+            if (_talk == null) return;   // no table talk: the subtitle box is Mom's (the Coach), or empty
 
             var line = _talk.CurrentLine;
             if (line != null)
@@ -581,8 +815,12 @@ namespace Dinner
         void OnSmoke()
         {
             if (Current != Phase.Cooking) return;
-            var lines = ConversationScript.SmokeReactions;
-            _talk.Interject(UnityEngine.Random.Range(0, 3), lines[UnityEngine.Random.Range(0, lines.Length)]);
+            if (_talk != null)
+            {
+                var lines = ConversationScript.SmokeReactions;
+                _talk.Interject(UnityEngine.Random.Range(0, 3), lines[UnityEngine.Random.Range(0, lines.Length)]);
+            }
+            else if (_coach == null) _hud.PanCue("<color=#E58A5C>Smoke. The alarm's going.</color>", 2.4f);   // Mom's tips cover it when she's there
         }
 
         void OnLaughter()
@@ -607,7 +845,7 @@ namespace Dinner
 
         string ClockString()
         {
-            int total = StartHour * 60 + Mathf.FloorToInt(_clockMinutes);
+            int total = Profile.StartHour * 60 + Mathf.FloorToInt(_clockMinutes);
             int h = (total / 60) % 24, m = total % 60;
             int h12 = h % 12 == 0 ? 12 : h % 12;
             return h12 + ":" + m.ToString("00") + (h >= 12 ? " PM" : " AM");
@@ -652,7 +890,20 @@ namespace Dinner
                     if (Array.IndexOf(g.HideMaterials, n) >= 0 || Array.IndexOf(TableClutter, n) >= 0) r.enabled = false;
                 }
             }
-            if (hasStove) FindBurners(g, stove, renderers);
+            if (hasStove)
+            {
+                FindBurners(g, stove, renderers);
+                // the hob is set back in the counter: the front edge is the cabinet's (or oven's) under it
+                float front = stove.max.z;
+                foreach (var r in renderers)
+                {
+                    var b = r.bounds;
+                    bool under = b.min.x < g.PanCenter.x && b.max.x > g.PanCenter.x && b.min.z < g.PanCenter.z && b.max.z > g.PanCenter.z
+                                 && b.max.y <= stove.max.y + 0.05f && b.max.y > stove.max.y - 0.3f && b.size.y > 0.5f && b.size.z < 1.6f;
+                    if (under) front = Mathf.Max(front, b.max.z);
+                }
+                g.StoveFront = front;
+            }
             FindFridge(g, renderers);
             if (hasCloth) { g.TableCenter = new Vector3(cloth.center.x, cloth.max.y, cloth.center.z); g.TableSize = cloth.size; }
 
@@ -819,6 +1070,7 @@ namespace Dinner
             if (pans.Count > 0) { counter = float.MaxValue; foreach (var p in pans) counter = Mathf.Min(counter, p.position.y); }
             float frontZ = ob.center.z + ob.size.z * 0.27f, side = ob.size.x * 0.22f;
             g.PanCenter = new Vector3(ob.center.x + side, counter + 0.004f, frontZ);
+            g.StoveFront = ob.max.z;
             g.SpareBurner = new Vector3(ob.center.x - side, counter, frontZ);
             foreach (var p in pans) Hide(p);
 

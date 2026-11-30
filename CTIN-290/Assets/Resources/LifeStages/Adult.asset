@@ -1,0 +1,38 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 40cb0e108ec34f3786f1c7d4e6d1d243, type: 3}
+  m_Name: Adult
+  m_EditorClassIdentifier: Assembly-CSharp::Dinner.LifeStageProfile
+  Stage: 2
+  Place: Dorm
+  Age: 20
+  IntroLine: "Your own kitchen, sort of. Nobody to tell you when to flip it."
+  StartHour: 21
+  Cutscene:
+  - {fileID: 2800000, guid: 9a9cc2479ff74d66af451109f69686c7, type: 3}
+  PanelSeconds: 3.2
+  ShowTitle: 0
+  Steaks: 2
+  Fridge: 1
+  Sliced: 0
+  Mom: 0
+  ShownAtStart: H F S B E Bar Sides
+  EyeHeight: 1.68
+  HandSize: 1
+  Skin: {r: 0.87, g: 0.68, b: 0.55, a: 1}
+  Sleeve: {r: 0.22, g: 0.27, b: 0.36, a: 1}
+  Cuff: {r: 0.9, g: 0.89, b: 0.86, a: 1}
+  AgeSpots: 0
+  Tremor: 0
+  Reaction: 0
+  EndHeading: "Dinner for one."
+  EndLine: "The dorm, age 20."

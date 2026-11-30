@@ -37,6 +37,11 @@ namespace Dinner
         public string LastEvent { get; private set; } = "";
         public float LastEventTime { get; private set; } = -99f;
         public Vector3 PanCenter => transform.position;
+        public int Flips { get; private set; }               // this pair of steaks
+        /// Where a hand holds the pan's handle, about three quarters of the way out.
+        public Vector3 HandleGrip { get; private set; }
+        /// Added to the spatula's resting pose every frame, in the pan's local space: a shaky hand.
+        public Vector3 SpatulaShake, SpatulaShakeEuler;
 
         class Face { public float Done, Sear, Butter; public bool Salted; }   // Butter: 0..1, how much of it has reached this face (display only)
 
@@ -142,6 +147,11 @@ namespace Dinner
                 }
                 // where a steak actually rests: the pan's surface at its centre (low-poly pans are often solid)
                 _steakBaseY = (Props.TopSurfaceAtCenter(pan) + 0.003f - transform.position.y) / scale;
+                // the handle runs out along +z to the far side of the model's bounds
+                var pb = Props.WorldBounds(pan);
+                var fwd = transform.forward;
+                float reach = Vector3.Dot(pb.center - panCenter, fwd) + Mathf.Abs(fwd.x) * pb.extents.x + Mathf.Abs(fwd.z) * pb.extents.z;
+                HandleGrip = panCenter + fwd * reach * 0.8f + Vector3.up * (pb.max.y - panCenter.y) * 0.6f;
             }
             else
             {
@@ -151,6 +161,7 @@ namespace Dinner
                 Visuals.Primitive(PrimitiveType.Cylinder, "PanFloor", transform, new Vector3(0, 0.032f, 0), new Vector3(0.325f, 0.006f, 0.325f), iron);
                 Visuals.Primitive(PrimitiveType.Cube, "Handle", transform, new Vector3(0, 0.04f, 0.27f), new Vector3(0.035f, 0.02f, 0.2f), iron);
                 _steakBaseY = 0.035f;
+                HandleGrip = transform.TransformPoint(new Vector3(0f, 0.04f, 0.32f));
             }
 
             if (spatulaPrefab != null)
@@ -192,7 +203,7 @@ namespace Dinner
             _steaks = new[] { MakeSteak(new Vector3(-0.075f, 0f, 0.0f), 96f, seed), MakeSteak(new Vector3(0.075f, 0f, -0.01f), 264f, seed + 1) };
             if (_butterPat != null) Destroy(_butterPat.gameObject);
             if (_rosemary != null) Destroy(_rosemary.gameObject);
-            Served = false; ButterIn = false; Baste = 0f;
+            Served = false; ButterIn = false; Baste = 0f; Flips = 0;
             _residual = 0f; _butterOnHigh = 0f; _smoking = false;
             LastEvent = ""; LastEventTime = -99f;
             _nextPop = Time.time + UnityEngine.Random.Range(PopIntervalMin, PopIntervalMax);
@@ -276,6 +287,7 @@ namespace Dinner
                 s.FlipTo = s.FlipFrom + 180f;
                 s.FlipT = 0f;
             }
+            Flips++;
             Event(early ? "Flipped — no crust on that side yet" : "Flipped");
             _grease.Emit(10);
             _oneShot.PlayOneShot(_popClip, 0.35f);
@@ -377,8 +389,8 @@ namespace Dinner
             if (_spatula != null)
             {
                 var under = new Vector3(0f, _steakBaseY + 0.01f, 0.06f);
-                _spatula.transform.localPosition = Vector3.Lerp(_spatulaRest, under, flipPhase);
-                _spatula.transform.localRotation = _spatulaRestRot * Quaternion.Euler(-28f * flipPhase, 0f, 0f);
+                _spatula.transform.localPosition = Vector3.Lerp(_spatulaRest, under, flipPhase) + SpatulaShake;
+                _spatula.transform.localRotation = _spatulaRestRot * Quaternion.Euler(-28f * flipPhase, 0f, 0f) * Quaternion.Euler(SpatulaShakeEuler);
             }
 
             if (_butterPat != null)
@@ -419,6 +431,21 @@ namespace Dinner
             return Color.Lerp(c, Char, Mathf.Clamp01(burn));
         }
 
+        /// The middle of the steak, cut open: red when raw, pink through medium, grey-brown past it, then charred.
+        public static Color InsideColor(float doneness)
+        {
+            float[] at = { 0.2f, 0.55f, 0.75f, 1.0f, 1.4f };
+            Color[] c =
+            {
+                new Color(0.76f, 0.16f, 0.2f), new Color(0.86f, 0.34f, 0.37f), new Color(0.84f, 0.5f, 0.47f),
+                new Color(0.62f, 0.45f, 0.38f), new Color(0.33f, 0.24f, 0.19f),
+            };
+            if (doneness <= at[0]) return c[0];
+            for (int i = 1; i < at.Length; i++)
+                if (doneness <= at[i]) return Color.Lerp(c[i - 1], c[i], Mathf.InverseLerp(at[i - 1], at[i], doneness));
+            return c[c.Length - 1];
+        }
+
         public static string DonenessWord(float d)
         {
             if (d < 0.15f) return "Raw";
@@ -445,6 +472,8 @@ namespace Dinner
             {
                 Doneness = d, Evenness = Evenness, Crust = crust, Salt = salt, Baste = Baste,
                 Burnt = Burnt, Score = Mathf.RoundToInt(Mathf.Clamp(score, 0f, 100f)),
+                Outside = _steaks.Length > 0 ? Color.Lerp(FaceColor(_steaks[0].A), FaceColor(_steaks[0].B), 0.5f) : Seared,
+                Inside = InsideColor(d),
             };
             string s = DonenessWord(d) + ", " + CrustWord(crust);
             s += salt >= 0.99f ? ", salted both sides" : salt > 0f ? ", salted on one side only" : ", unsalted";
