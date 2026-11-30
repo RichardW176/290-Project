@@ -334,7 +334,7 @@ namespace Dinner
             _cardRect.anchoredPosition = new Vector2(0f, 300f);
         }
 
-        public void ShowEnd(List<SteakReport> reports, List<Beat> caught, List<Beat> missed, string clock)
+        public void ShowEnd(List<SteakReport> reports, List<Beat> caught, List<Beat> missed, string clock, bool hasNext = false)
         {
             int total = caught.Count + missed.Count;
             var sb = new System.Text.StringBuilder();
@@ -355,7 +355,9 @@ namespace Dinner
             foreach (var b in caught) sb.AppendLine("<color=#8FBF8A>there</color>   " + b.Title);
             foreach (var b in missed) sb.AppendLine("<color=#D07A80>missed</color>   " + b.Title + "  <alpha=#70>— \"" + b.BrushOff + "\"<alpha=#FF>");
             sb.AppendLine("</size>");
-            sb.Append("\n<size=24><alpha=#80>[R]  do it again, differently<alpha=#FF></size>");
+            sb.Append("\n<size=24><alpha=#80>[R]  do it again, differently");
+            if (hasNext) sb.Append("      [N]  the next evening");
+            sb.Append("<alpha=#FF></size>");
             _endText.text = sb.ToString();
             _endGroup.alpha = 0f;
             _endShowing = true;

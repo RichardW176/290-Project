@@ -34,6 +34,12 @@ namespace Dinner
         [HideInInspector] public Color WallColor = new Color(0.8f, 0.68f, 0.58f);
         [NonSerialized] public Renderer FridgeBody, FridgeDoor;                    // found by KitchenLayout; null if the model has no fridge
 
+        [Header("Level")]
+        public string DayName = "Friday";
+        public string NextLevel = "Level2";            // scene loaded with N on the ending card; ignored if it isn't in Build Settings
+        public bool UseSceneCameraForIntro;            // the establishing shot (shot 3) is wherever Main Camera sits in the scene
+        [NonSerialized] public bool PrefabKitchen;     // set by KitchenLayout: a kitchen assembled from named prefabs (Oven, Table_1, ...)
+
         [Header("Clock")]
         public int StartHour = 19;
         public float CookingMinutesPerSecond = 0.6f;
@@ -77,6 +83,7 @@ namespace Dinner
         Transform[] _plates = new Transform[0];   // one per friend, filled by DressTable
         Fridge _fridge;
         CamPose _tablePose;
+        CamPose? _sceneIntroPose;
 
         void Start()
         {
@@ -92,14 +99,16 @@ namespace Dinner
                 var k = GameObject.Find("Isometric Kitchen Scene");
                 if (k != null) KitchenRoot = k.transform;
             }
+            var cam = Camera.main;
+            if (cam != null && UseSceneCameraForIntro)
+                _sceneIntroPose = new CamPose(cam.transform.position, cam.transform.eulerAngles, cam.fieldOfView);
             if (KitchenRoot != null) KitchenLayout.Apply(this);
 #if UNITY_EDITOR
             AutoFillPack();
 #endif
-            BuildBackdrop();
+            if (!PrefabKitchen) BuildBackdrop();   // a prefab kitchen brings its own walls
 
             // camera
-            var cam = Camera.main;
             if (cam == null) cam = new GameObject("Main Camera", typeof(Camera), typeof(AudioListener)) { tag = "MainCamera" }.GetComponent<Camera>();
             cam.nearClipPlane = 0.05f;
             _cam = cam.GetComponent<AttentionCamera>();
@@ -367,9 +376,10 @@ namespace Dinner
             _cam.PanPose = Pose(new Vector3(PanCenter.x + 0.1f, PanCenter.y + 0.98f, PanCenter.z + 0.62f), PanCenter + new Vector3(0.14f, 0f, -0.06f), 56f);
             _cam.FriendsPose = Pose(standing, friendsFocus, 60f);
             var intro = new Vector3(TableCenter.x - 3.7f, FloorY + 3.4f, TableCenter.z + 3.2f);
-            _cam.IntroPose = Pose(intro, (TableCenter + PanCenter) * 0.5f + Vector3.up * 0.2f, 34f);
+            _cam.IntroPose = _sceneIntroPose ?? Pose(intro, (TableCenter + PanCenter) * 0.5f + Vector3.up * 0.2f, 34f);
             // behind the two friends on the far side, between their shoulders, looking across the table (shot 2)
-            float back = Mathf.Min(TableCenter.z + TableSize.z * 0.5f + 0.42f, RoomBounds.size.x > 0.5f ? RoomBounds.max.z - 0.08f : 99f);
+            // (a prefab kitchen's big round table needs the camera further back to get the friends in)
+            float back = Mathf.Min(TableCenter.z + TableSize.z * 0.5f + (PrefabKitchen ? 1.1f : 0.42f), RoomBounds.size.x > 0.5f ? RoomBounds.max.z - 0.08f : 99f);
             float midX = ChairSeats.Count >= 2 ? (ChairSeats[0].x + ChairSeats[1].x) * 0.5f : TableCenter.x;
             _tablePose = Pose(new Vector3(midX, FloorY + 1.62f * WorldScale, back), new Vector3(midX, TableCenter.y, TableCenter.z - 0.25f), 70f);
         }
@@ -400,7 +410,7 @@ namespace Dinner
             Current = Phase.Intro;
             foreach (var f in _friends) f.gameObject.SetActive(true);
             _cam.Cut(_tablePose);
-            _hud.ShowCard("They're here.", "Friday. You've been practising this steak.", 3.4f);
+            _hud.ShowCard("They're here.", DayName + ". You've been practising this steak.", 3.4f);
             yield return new WaitForSeconds(3.8f);
 
             // --- shot 3: the whole kitchen, the evening laid out on the HUD
@@ -465,12 +475,14 @@ namespace Dinner
             foreach (var f in _friends) f.gameObject.SetActive(false);
             _cam.Set(Attention.Intro, instant: true);   // and back out: the house from the street, lights low
             yield return new WaitForSeconds(2f);
-            _hud.ShowEnd(Reports, _talk.Caught, _talk.Missed, clock);
+            bool hasNext = !string.IsNullOrEmpty(NextLevel) && Application.CanStreamedLevelBeLoaded(NextLevel);
+            _hud.ShowEnd(Reports, _talk.Caught, _talk.Missed, clock, hasNext);
 
             while (true)
             {
                 var kb = Keyboard.current;
                 if (kb != null && kb.rKey.wasPressedThisFrame) SceneManager.LoadScene(SceneManager.GetActiveScene().name);
+                if (kb != null && hasNext && kb.nKey.wasPressedThisFrame) SceneManager.LoadScene(NextLevel);
                 yield return null;
             }
         }
@@ -506,7 +518,7 @@ namespace Dinner
             if (_hud == null) return;
             float rate = Current == Phase.Fetch || Current == Phase.Cooking || Current == Phase.Rating ? CookingMinutesPerSecond : 0f;
             _clockMinutes += rate * Time.deltaTime;
-            _hud.SetClock(ClockString(), "Friday");
+            _hud.SetClock(ClockString(), DayName);
             EveningLight();
             HandleInput();
             UpdateHud();
@@ -614,6 +626,8 @@ namespace Dinner
             foreach (var c in g.KitchenRoot.GetComponentsInChildren<Camera>(true)) c.enabled = false;        // would draw over Main Camera
             foreach (var l in g.KitchenRoot.GetComponentsInChildren<Light>(true)) l.enabled = false;         // Blender area lights: baked-only in URP
             foreach (var a in g.KitchenRoot.GetComponentsInChildren<AudioListener>(true)) a.enabled = false;
+            FinishIntroAnimation(g.KitchenRoot);
+            if (ApplyPrefabKitchen(g)) return;
 
             // Textured materials in this FBX are named by texture, which can change between imports;
             // the plain "Material.NNN" ones are stable. Names are matched loosely and chairs have a geometric fallback.
@@ -748,5 +762,162 @@ namespace Dinner
         }
 
         static Bounds Encapsulate(Bounds a, Bounds b) { a.Encapsulate(b); return a; }
+
+        // ------------------------------------------------------------------ prefab kitchens (Level 2 on)
+
+        /// A kitchen that assembles itself with an intro animation (pieces dropping in) is measured at its
+        /// last frame, then left there: the game moves things around it and the animator would undo that.
+        static void FinishIntroAnimation(Transform root)
+        {
+            foreach (var an in root.GetComponentsInChildren<Animator>(true))
+            {
+                var ctrl = an.runtimeAnimatorController;
+                if (ctrl == null) continue;
+                foreach (var clip in ctrl.animationClips)
+                {
+                    int hash = Animator.StringToHash(clip.name);
+                    if (!an.HasState(0, hash)) continue;
+                    an.Play(hash, 0, 1f);
+                    an.Update(0f);
+                    break;
+                }
+                an.enabled = false;
+            }
+        }
+
+        /// A kitchen built from separate, named prefabs (the L2&3 Cartoon Flat Kitchen) is read by name:
+        /// Oven, Table_1, Chair_kitchen_*, Freezer, the floor and walls under Base. The model's own frying pans
+        /// mark the burners. The kitchen's parent is expected to turn it so the oven faces +z and scale it to
+        /// the game's ~1.42x life size, like the first kitchen. Returns false for any other model.
+        static bool ApplyPrefabKitchen(DinnerGame g)
+        {
+            var oven = Find(g.KitchenRoot, n => n == "Oven");
+            var table = Find(g.KitchenRoot, n => n == "Table_1");
+            if (oven == null || table == null) return false;
+            g.PrefabKitchen = true;
+
+            var floor = Find(g.KitchenRoot, n => n.StartsWith("Floor_Kitchen"));
+            if (floor != null && TryBounds(floor, out var fb)) g.FloorY = fb.max.y;
+            g.SeatHeight = g.FloorY + 0.486f * g.WorldScale;   // same seat as the first kitchen's chairs
+            var room = Find(g.KitchenRoot, n => n == "Base");
+            if (room != null && TryBounds(room, out var rb)) g.RoomBounds = rb;
+
+            TryBounds(table, out var tb);
+            g.TableCenter = new Vector3(tb.center.x, tb.max.y, tb.center.z);
+            g.TableSize = tb.size;
+
+            // the burners: the hob has no separate grate to find, so they're placed on the oven's footprint
+            // (measured off the model: a square grid ±22% of its width either side, the back row 12% behind
+            // its middle, the front row 27% ahead). The model's pans sit on the hob, so their pivots give its height.
+            // Ours goes on the front-left burner as you stand at the stove facing -z (your left is +x),
+            // the spatula rests on the front-right one.
+            var ovenBody = oven.GetComponent<Renderer>();
+            var ob = ovenBody != null ? ovenBody.bounds : default;
+            if (ovenBody == null) TryBounds(oven, out ob);
+            var pans = FindAll(g.KitchenRoot, n => n.StartsWith("Frying_pan"));
+            float counter = ob.min.y + ob.size.y * 0.6f;
+            if (pans.Count > 0) { counter = float.MaxValue; foreach (var p in pans) counter = Mathf.Min(counter, p.position.y); }
+            float frontZ = ob.center.z + ob.size.z * 0.27f, side = ob.size.x * 0.22f;
+            g.PanCenter = new Vector3(ob.center.x + side, counter + 0.004f, frontZ);
+            g.SpareBurner = new Vector3(ob.center.x - side, counter, frontZ);
+            foreach (var p in pans) Hide(p);
+
+            // the friends sit on the chairs on the far side of the table; the near one is yours
+            g.ChairSeats.Clear();
+            foreach (var c in FindAll(g.KitchenRoot, n => n.StartsWith("Chair_kitchen")))
+                if (c.position.z > g.TableCenter.z) g.ChairSeats.Add(new Vector3(c.position.x, g.FloorY, c.position.z));
+            g.ChairSeats.Sort((a, b) => a.x.CompareTo(b.x));
+
+            // the counter: the cabinet beside the oven for the chopping board, the bar for milk and eggs
+            var cab = Find(g.KitchenRoot, n => n == "Shelf_floor_1");
+            var bar = Find(g.KitchenRoot, n => n == "Bar");
+            g.CounterSpot = cab != null && TryBounds(cab, out var cb) ? new Vector3(cb.center.x, cb.max.y, cb.center.z) : g.PanCenter + new Vector3(-1.2f, 0f, 0f);
+            g.CounterSpot.y = counter;
+            g.CounterSpot2 = bar != null && TryBounds(bar, out var bb) ? new Vector3(bb.center.x, bb.max.y, bb.center.z) : g.CounterSpot + new Vector3(-0.5f, 0f, 0f);
+
+            // clear the model's own clutter wherever the game sets things down
+            var loose = new List<Transform>();
+            foreach (var group in new[] { "Props", "Food" })
+            {
+                var t = Find(g.KitchenRoot, n => n == group);
+                if (t != null) foreach (Transform child in t) loose.Add(child);
+            }
+            var stoveProps = g.PanCenter + new Vector3(0.55f, 0f, 0f);
+            foreach (var t in loose)
+            {
+                if (!TryBounds(t, out var b)) continue;
+                bool onTable = b.center.x > tb.min.x && b.center.x < tb.max.x && b.center.z > tb.min.z && b.center.z < tb.max.z && b.min.y > tb.max.y - 0.1f;
+                if (onTable || Near(b, g.PanCenter, 0.5f) || Near(b, stoveProps, 0.45f) || Near(b, g.CounterSpot, 0.55f) || Near(b, g.CounterSpot2, 0.4f))
+                    Hide(t);
+            }
+
+            var freezer = Find(g.KitchenRoot, n => n == "Freezer");
+            if (freezer != null) FindFridgeParts(g, freezer.GetComponentsInChildren<Renderer>(true));
+            return true;
+        }
+
+        /// The freezer's body is its biggest part; its door the lowest thin, tall slab on it (thin counting
+        /// the handle, which sticks out of the door). The drawers inside are wide but short, so they don't count.
+        static void FindFridgeParts(DinnerGame g, Renderer[] parts)
+        {
+            Renderer body = null; float best = 0f;
+            foreach (var r in parts) { var s = r.bounds.size; if (s.x * s.y * s.z > best) { best = s.x * s.y * s.z; body = r; } }
+            if (body == null) return;
+            var bs = body.bounds.size;
+            Renderer door = null; float lowest = float.MaxValue;
+            var near = body.bounds; near.Expand(new Vector3(1.2f, 0f, 1.2f));   // Expand grows the size: 0.6 each side
+            foreach (var r in parts)
+            {
+                if (r == body) continue;
+                var b = r.bounds;
+                bool slab = Mathf.Min(b.size.x, b.size.z) < 0.6f * Mathf.Min(bs.x, bs.z) && Mathf.Max(b.size.x, b.size.z) > 0.6f * Mathf.Min(bs.x, bs.z) && b.size.y > 0.3f * bs.y;
+                if (slab && near.Contains(b.center) && b.min.y < lowest) { lowest = b.min.y; door = r; }
+            }
+            if (door == null) return;
+            g.FridgeBody = body; g.FridgeDoor = door;
+            // the model's own drawers and veg behind that door would sit in front of the game's shelves and
+            // steak tray when it opens; nothing else shows them, so they go
+            float doorTop = door.bounds.max.y - 0.05f;
+            foreach (var r in parts) if (r != body && r != door && r.bounds.min.y < doorTop) r.enabled = false;
+        }
+
+        static bool Near(Bounds b, Vector3 p, float r)
+            => (b.center.x - p.x) * (b.center.x - p.x) + (b.center.z - p.z) * (b.center.z - p.z) < r * r && b.min.y < p.y + 0.3f && b.max.y > p.y - 0.05f;
+
+        static void Hide(Transform t) { foreach (var r in t.GetComponentsInChildren<Renderer>(true)) r.enabled = false; }
+
+        static bool TryBounds(Transform t, out Bounds b)
+        {
+            b = default; bool any = false;
+            foreach (var r in t.GetComponentsInChildren<Renderer>(true))
+            {
+                if (!r.enabled) continue;
+                if (any) b.Encapsulate(r.bounds); else { b = r.bounds; any = true; }
+            }
+            return any;
+        }
+
+        /// The shallowest match: a prefab instance rather than the identically named mesh inside it.
+        static Transform Find(Transform root, Func<string, bool> match)
+        {
+            var all = FindAll(root, match);
+            return all.Count > 0 ? all[0] : null;
+        }
+
+        /// Every match, shallowest first, skipping matches nested inside another match (an FBX's mesh node
+        /// usually carries its prefab's name).
+        static List<Transform> FindAll(Transform root, Func<string, bool> match)
+        {
+            var list = new List<Transform>();
+            var queue = new Queue<Transform>();
+            queue.Enqueue(root);
+            while (queue.Count > 0)
+            {
+                var t = queue.Dequeue();
+                if (t != root && match(t.name)) { list.Add(t); continue; }
+                foreach (Transform c in t) queue.Enqueue(c);
+            }
+            return list;
+        }
     }
 }
