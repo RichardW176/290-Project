@@ -126,6 +126,7 @@ namespace Dinner
         public float Doneness;    // 0 raw .. 1 well .. 1.5+ charcoal
         public float Evenness;    // 1 = both faces matched
         public float Crust;       // 0..1 average sear
+        public Color Outside, Inside;   // what it looks like: the crust, and cut open (the elder's sliced steak)
         public float Salt;        // 0..1 fraction of faces salted
         public float Baste;       // 0..1
         public bool Burnt;

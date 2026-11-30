@@ -34,6 +34,32 @@ namespace Dinner
         bool _chromeOn, _endShowing, _cooking, _facingPan, _askable;
         SteakCooking _steak;
 
+        // storyboard cutscenes, the key Mom is asking for, the edges of an old man's eyes
+        CanvasGroup _cutscene, _cutPanelGroup;
+        RawImage _cutPanel;
+        RectTransform _cutFrame;
+        Image _ageVignette;
+        readonly Dictionary<string, RectTransform> _keyRows = new Dictionary<string, RectTransform>();
+        readonly Dictionary<string, TextMeshProUGUI> _keyLabels = new Dictionary<string, TextMeshProUGUI>();
+        RectTransform _serveRect;
+        string _highlight = "";
+        readonly Dictionary<string, float> _highlightScale = new Dictionary<string, float>();
+
+        /// The stove HUD in parts that can be held back until they're taught (the tutorial) and then pop in:
+        /// "H" "F" "S" "B" (the key rows), "E" (Serve), "Bar" (Raw to Burnt), "Sides" (the two side cards).
+        class Part
+        {
+            public readonly List<RectTransform> Rects = new List<RectTransform>();
+            public readonly List<CanvasGroup> Groups = new List<CanvasGroup>();
+            public bool Shown = true;
+            public float ShownAt = -99f;
+        }
+        readonly Dictionary<string, Part> _parts = new Dictionary<string, Part>();
+        public const string AllParts = "H F S B E Bar Sides";
+
+        /// Whether the turn-around key shows: only while there's a table to turn to (the dialogue levels).
+        public bool CanTurn = true;
+
         class SideCard
         {
             public Image Back;
@@ -58,6 +84,7 @@ namespace Dinner
             var root = canvasGo.transform;
             EnsureEventSystem();
 
+            _ageVignette = BuildAgeVignette(root);
             _vignette = Panel(Node("Flash", root, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero), new Color(0f, 0f, 0f, 0f), 0f);
 
             BuildChrome(root);
@@ -66,6 +93,44 @@ namespace Dinner
             BuildSubtitles(root);
             BuildEnd(root);
             BuildTitle(root);
+            BuildCutscene(root);
+        }
+
+        /// Dark, soft edges over the whole view; SetAgeVignette fades them in.
+        static Image BuildAgeVignette(Transform root)
+        {
+            const int n = 128;
+            var tex = new Texture2D(n, n, TextureFormat.Alpha8, false) { wrapMode = TextureWrapMode.Clamp };
+            var px = new Color32[n * n];
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    float dx = (x + 0.5f) / n * 2f - 1f, dy = (y + 0.5f) / n * 2f - 1f;
+                    float a = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.55f, 1.35f, Mathf.Sqrt(dx * dx + dy * dy)));
+                    px[y * n + x] = new Color32(255, 255, 255, (byte)(a * 255f));
+                }
+            tex.SetPixels32(px);
+            tex.Apply();
+            var img = Panel(Node("AgeVignette", root, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero), new Color(0.05f, 0.04f, 0.03f, 0f), 0f);
+            img.sprite = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f));
+            return img;
+        }
+
+        /// The storyboard: one hand-drawn panel at a time on paper, framed like the sheet it came from.
+        void BuildCutscene(Transform root)
+        {
+            var paper = Node("Cutscene", root, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+            Panel(paper, new Color(0.965f, 0.95f, 0.915f), 0f).raycastTarget = true;
+            _cutscene = paper.gameObject.AddComponent<CanvasGroup>();
+            _cutFrame = At("Frame", paper, new Vector2(0.5f, 0.5f), new Vector2(0f, 24f), new Vector2(1440f, 806f));
+            Panel(_cutFrame, new Color(0.42f, 0.45f, 0.62f), 0f);   // the sheet's pale blue rule
+            _cutPanelGroup = _cutFrame.gameObject.AddComponent<CanvasGroup>();
+            _cutPanel = Node("Panel", _cutFrame, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-6f, -6f)).gameObject.AddComponent<RawImage>();
+            _cutPanel.raycastTarget = false;
+            var hint = Label(At("Hint", paper, new Vector2(1f, 0f), new Vector2(-70f, 44f), new Vector2(500f, 40f)), "any key ›", 26f, new Color(Ink.r, Ink.g, Ink.b, 0.45f), TextAlignmentOptions.Right, false, FontStyles.Italic);
+            hint.rectTransform.pivot = new Vector2(1f, 0f);
+            _cutscene.alpha = 0f;
+            _cutscene.blocksRaycasts = false;
         }
 
         static void EnsureEventSystem()
@@ -98,6 +163,8 @@ namespace Dinner
 
             // Serve: a cream pill in a gold ring, E as its shortcut
             var serve = At("Serve", g, new Vector2(0f, 1f), new Vector2(80f, -80f), new Vector2(206f, 92f));
+            _serveRect = serve;
+            AddPart("E", serve);
             Panel(serve, Gold, 46f);
             var inner = Node("Inner", serve, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-18f, -18f));
             var innerImg = Panel(inner, Cream, 37f);
@@ -112,6 +179,7 @@ namespace Dinner
             // doneness: Raw [red fill | cream | green window | cream] Burnt
             var bar = At("Doneness", g, new Vector2(0.5f, 1f), new Vector2(0f, -100f), new Vector2(864f, 28f));
             bar.pivot = new Vector2(0.5f, 0.5f);
+            AddPart("Bar", bar);
             Panel(bar, Cream, 14f);
             var window = Node("Window", bar, new Vector2(WindowLo / DoneMax, 0f), new Vector2(WindowHi / DoneMax, 1f), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
             Panel(window, Green, 0f);
@@ -119,8 +187,11 @@ namespace Dinner
             _doneFillImage = Panel(_doneFill, Red, 14f);
             foreach (var edge in new[] { WindowLo, WindowHi })   // the window's edges stay visible over the fill
                 Panel(Node("Edge", bar, new Vector2(edge / DoneMax, 0.5f), new Vector2(edge / DoneMax, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(4f, 36f)), new Color(0.27f, 0.21f, 0.17f, 0.7f), 2f);
-            Outlined(Label(At("Raw", g, new Vector2(0.5f, 1f), new Vector2(-446f, -100f), new Vector2(160f, 60f)), "Raw", 46f, Gold, TextAlignmentOptions.Right, true)).rectTransform.pivot = new Vector2(1f, 0.5f);
-            Outlined(Label(At("Burnt", g, new Vector2(0.5f, 1f), new Vector2(446f, -100f), new Vector2(180f, 60f)), "Burnt", 46f, Gold, TextAlignmentOptions.Left, true)).rectTransform.pivot = new Vector2(0f, 0.5f);
+            var raw = Outlined(Label(At("Raw", g, new Vector2(0.5f, 1f), new Vector2(-446f, -100f), new Vector2(160f, 60f)), "Raw", 46f, Gold, TextAlignmentOptions.Right, true)).rectTransform;
+            raw.pivot = new Vector2(1f, 0.5f);
+            var burnt = Outlined(Label(At("Burnt", g, new Vector2(0.5f, 1f), new Vector2(446f, -100f), new Vector2(180f, 60f)), "Burnt", 46f, Gold, TextAlignmentOptions.Left, true)).rectTransform;
+            burnt.pivot = new Vector2(0f, 0.5f);
+            AddPart("Bar", raw); AddPart("Bar", burnt);
             _doneWord = Outlined(Label(Node("Word", _doneFill, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 1f), new Vector2(-14f, -6f), new Vector2(220f, 34f)), "", 24f, Cream, TextAlignmentOptions.Top));
 
             // the two faces of the steak
@@ -135,6 +206,9 @@ namespace Dinner
                 Key(row, keys[i], new Vector2(0f, 0.5f), new Vector2(0f, 0f), new Vector2(44f, 44f)).pivot = new Vector2(0f, 0.5f);
                 var label = Outlined(Label(Node("Label", row, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(62f, 0f), new Vector2(160f, 44f)), words[i], 32f, Cream, TextAlignmentOptions.Left));
                 if (i == 3) _butterLabel = label;
+                _keyRows[keys[i]] = row;
+                _keyLabels[keys[i]] = label;
+                AddPart(keys[i], row);
                 if (i == 0)
                     for (int p = 0; p < 3; p++)
                         _heatPips[p] = Panel(Node("Pip", row, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(146f + p * 16f, -2f + p * 3f), new Vector2(11f, 16f + p * 6f)), Gold, 4f);
@@ -170,6 +244,7 @@ namespace Dinner
             var c = new SideCard();
             var card = At(title, parent, Vector2.zero, pos, new Vector2(212f, 273f));
             card.pivot = Vector2.zero;
+            AddPart("Sides", card);
             c.Back = Panel(card, Gold, 16f);
             Label(Node("Title", card, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(0f, 66f)), title, 38f, Cream, TextAlignmentOptions.Center, true);
             var body = Node("Body", card, Vector2.zero, new Vector2(1f, 0f), new Vector2(0.5f, 0f), Vector2.zero, new Vector2(0f, 207f));
@@ -326,6 +401,71 @@ namespace Dinner
 
         public void Flash(float strength = 0.35f) { _flash = strength; }
 
+        /// Pulse one of the pan keys (H, F, S, B) or Serve (E): the one Mom is asking for. "" for none.
+        public void HighlightKey(string key) { _highlight = key ?? ""; }
+
+        void AddPart(string name, RectTransform rt)
+        {
+            if (!_parts.TryGetValue(name, out var p)) _parts[name] = p = new Part();
+            p.Rects.Add(rt);
+            var cg = rt.gameObject.GetComponent<CanvasGroup>();
+            p.Groups.Add(cg != null ? cg : rt.gameObject.AddComponent<CanvasGroup>());
+        }
+
+        /// Which parts of the stove HUD are up from the start, space-separated from AllParts ("H F S B E Bar Sides").
+        /// The rest stay hidden until Reveal.
+        public void ShowOnly(string parts)
+        {
+            var keep = new HashSet<string>((parts ?? "").Split(new[] { ' ', ',' }, System.StringSplitOptions.RemoveEmptyEntries));
+            foreach (var kv in _parts) { kv.Value.Shown = keep.Contains(kv.Key); kv.Value.ShownAt = -99f; }
+        }
+
+        /// Bring a held-back part in, with a pop. Nothing happens if it's already up.
+        public void Reveal(string part)
+        {
+            if (string.IsNullOrEmpty(part) || !_parts.TryGetValue(part, out var p) || p.Shown) return;
+            p.Shown = true;
+            p.ShownAt = Time.time;
+        }
+
+        /// 0..1: how dark the edges of the view are (the elder's eyes).
+        public void SetAgeVignette(float strength) { _ageVignette.color = new Color(0.05f, 0.04f, 0.03f, Mathf.Clamp01(strength)); }
+
+        /// The storyboard panels one after another on paper, each fading in with a slow push, `seconds` apiece.
+        /// Any key (or a click) moves on to the next one.
+        public System.Collections.IEnumerator PlayCutscene(Texture2D[] panels, float seconds)
+        {
+            if (panels == null || panels.Length == 0) yield break;
+            _cutscene.blocksRaycasts = true;
+            _cutPanelGroup.alpha = 0f;
+            while (_cutscene.alpha < 1f) { _cutscene.alpha = Mathf.MoveTowards(_cutscene.alpha, 1f, Time.deltaTime * 4f); yield return null; }
+            foreach (var tex in panels)
+            {
+                if (tex == null) continue;
+                _cutPanel.texture = tex;
+                // fit the frame to the drawing, inside a 1440 x 806 box
+                float aspect = tex.height > 0 ? tex.width / (float)tex.height : 16f / 9f;
+                _cutFrame.sizeDelta = aspect >= 1440f / 806f ? new Vector2(1440f, 1440f / aspect) : new Vector2(806f * aspect, 806f);
+                for (float t = 0f; t < seconds; t += Time.deltaTime)
+                {
+                    _cutPanelGroup.alpha = Mathf.Clamp01(t / 0.45f);
+                    _cutFrame.localScale = Vector3.one * Mathf.Lerp(1f, 1.035f, t / seconds);
+                    if (t > 0.3f && SkipPressed()) break;
+                    yield return null;
+                }
+                while (_cutPanelGroup.alpha > 0f) { _cutPanelGroup.alpha = Mathf.MoveTowards(_cutPanelGroup.alpha, 0f, Time.deltaTime * 4f); yield return null; }
+            }
+            while (_cutscene.alpha > 0f) { _cutscene.alpha = Mathf.MoveTowards(_cutscene.alpha, 0f, Time.deltaTime * 2.5f); yield return null; }
+            _cutscene.blocksRaycasts = false;
+        }
+
+        static bool SkipPressed()
+        {
+            var kb = UnityEngine.InputSystem.Keyboard.current;
+            var mouse = UnityEngine.InputSystem.Mouse.current;
+            return (kb != null && kb.anyKey.wasPressedThisFrame) || (mouse != null && mouse.leftButton.wasPressedThisFrame);
+        }
+
         /// The card after each plated steak, above the plate in the overhead shot.
         public void ShowRating(int round, int total, SteakReport r, float seconds)
         {
@@ -334,12 +474,14 @@ namespace Dinner
             _cardRect.anchoredPosition = new Vector2(0f, 300f);
         }
 
-        public void ShowEnd(List<SteakReport> reports, List<Beat> caught, List<Beat> missed, string clock)
+        /// The end of a level: its heading and line, the steaks, the moments at the table (dialogue levels only),
+        /// and on the last level the whole life, one line per level played.
+        public void ShowEnd(string heading, string line, List<SteakReport> reports, List<Beat> caught, List<Beat> missed, bool hasNext, IList<LifeLog.Entry> life = null)
         {
-            int total = caught.Count + missed.Count;
             var sb = new System.Text.StringBuilder();
-            sb.AppendLine("<size=56><b><color=#E0B05E>The day was over before you noticed.</color></b></size>");
-            sb.AppendLine("<size=26><i>" + clock + ". Everyone's gone. The pan is in the sink.</i></size>\n");
+            sb.AppendLine("<size=56><b><color=#E0B05E>" + heading + "</color></b></size>");
+            if (!string.IsNullOrEmpty(line)) sb.AppendLine("<size=26><i>" + line + "</i></size>");
+            sb.AppendLine();
             int sum = 0;
             sb.AppendLine("<b><color=#E0B05E>THE STEAKS</color></b>");
             sb.Append("<size=26>");
@@ -348,14 +490,26 @@ namespace Dinner
                 sum += reports[i].Score;
                 sb.AppendLine((i + 1) + "   <b>" + reports[i].Score + "</b>   <alpha=#B0>" + reports[i].Summary + "<alpha=#FF>");
             }
-            if (reports.Count > 0) sb.AppendLine("<alpha=#80>average " + Mathf.RoundToInt(sum / (float)reports.Count) + " / 100<alpha=#FF>");
+            if (reports.Count > 1) sb.AppendLine("<alpha=#80>average " + Mathf.RoundToInt(sum / (float)reports.Count) + " / 100<alpha=#FF>");
             sb.AppendLine("</size>");
-            sb.AppendLine("<b><color=#E0B05E>THE EVENING</color></b>   " + caught.Count + " / " + total + " moments you were there for");
-            sb.Append("<size=26>");
-            foreach (var b in caught) sb.AppendLine("<color=#8FBF8A>there</color>   " + b.Title);
-            foreach (var b in missed) sb.AppendLine("<color=#D07A80>missed</color>   " + b.Title + "  <alpha=#70>— \"" + b.BrushOff + "\"<alpha=#FF>");
-            sb.AppendLine("</size>");
-            sb.Append("\n<size=24><alpha=#80>[R]  do it again, differently<alpha=#FF></size>");
+            if (caught != null && missed != null && caught.Count + missed.Count > 0)
+            {
+                sb.AppendLine("<b><color=#E0B05E>THE EVENING</color></b>   " + caught.Count + " / " + (caught.Count + missed.Count) + " moments you were there for");
+                sb.Append("<size=26>");
+                foreach (var b in caught) sb.AppendLine("<color=#8FBF8A>there</color>   " + b.Title);
+                foreach (var b in missed) sb.AppendLine("<color=#D07A80>missed</color>   " + b.Title + "  <alpha=#70>— \"" + b.BrushOff + "\"<alpha=#FF>");
+                sb.AppendLine("</size>");
+            }
+            if (life != null && life.Count > 1)
+            {
+                sb.AppendLine("<b><color=#E0B05E>A LIFE IN STEAKS</color></b>");
+                sb.Append("<size=26>");
+                foreach (var e in life) sb.AppendLine("age " + e.Age + "   <alpha=#B0>" + e.Place.ToLower() + "<alpha=#FF>   <b>" + e.Average + "</b>");
+                sb.AppendLine("</size>");
+            }
+            sb.Append("\n<size=24><alpha=#80>[R]  do it again, differently");
+            if (hasNext) sb.Append("      [N]  years later");
+            sb.Append("<alpha=#FF></size>");
             _endText.text = sb.ToString();
             _endGroup.alpha = 0f;
             _endShowing = true;
@@ -377,14 +531,32 @@ namespace Dinner
             bool atPan = _cooking && _facingPan && !_endShowing;
             _stove.alpha = Mathf.MoveTowards(_stove.alpha, atPan ? 1f : 0f, dt * 5f);
             _stove.interactable = _stove.blocksRaycasts = atPan;
-            _space.alpha = Mathf.MoveTowards(_space.alpha, _cooking && !_endShowing ? 1f : 0f, dt * 5f);
+            _space.alpha = Mathf.MoveTowards(_space.alpha, _cooking && CanTurn && !_endShowing ? 1f : 0f, dt * 5f);
+            // parts held back until they're taught fade in and pop (big, then settling); the key Mom is asking for
+            // breathes, its label lit
+            float pulse = 1f + 0.14f * Mathf.Abs(Mathf.Sin(Time.time * 4.5f));
+            foreach (var kv in _parts)
+            {
+                var p = kv.Value;
+                float age = Time.time - p.ShownAt;
+                float alpha = p.Shown ? Mathf.Clamp01(age / 0.3f) : 0f;
+                float pop = p.Shown && age < 0.5f ? 1f + 0.35f * (1f - Mathf.SmoothStep(0f, 1f, age / 0.5f)) : 1f;
+                bool lit = atPan && kv.Key == _highlight;
+                if (!_highlightScale.TryGetValue(kv.Key, out float hs)) hs = 1f;
+                hs = Mathf.Lerp(hs, lit ? pulse : 1f, 1f - Mathf.Exp(-dt * 16f));
+                _highlightScale[kv.Key] = hs;
+                foreach (var cg in p.Groups) { cg.alpha = alpha; cg.interactable = cg.blocksRaycasts = p.Shown; }
+                foreach (var r in p.Rects) r.localScale = Vector3.one * (hs * pop);
+                if (_keyLabels.TryGetValue(kv.Key, out var label)) label.color = lit ? GoldLight : Cream;
+            }
             _askRow.alpha = Mathf.MoveTowards(_askRow.alpha, _cooking && !_facingPan && _askable ? 1f : 0f, dt * 5f);
             var box = atPan ? CompactBox : WideBox;
             _subtitleBox.sizeDelta = Vector2.Lerp(_subtitleBox.sizeDelta, box, 1f - Mathf.Exp(-dt * 10f));
             _friendsIcon.gameObject.SetActive(_facingPan);
             _panIcon.gameObject.SetActive(!_facingPan);
             // the round sits where Serve is until there's a Serve button to make room for
-            _roundRect.anchoredPosition = Vector2.Lerp(_roundRect.anchoredPosition, new Vector2(84f, _stove.alpha > 0.5f ? -196f : -96f), 1f - Mathf.Exp(-dt * 10f));
+            bool serveUp = _stove.alpha > 0.5f && _parts["E"].Shown;
+            _roundRect.anchoredPosition = Vector2.Lerp(_roundRect.anchoredPosition, new Vector2(84f, serveUp ? -196f : -96f), 1f - Mathf.Exp(-dt * 10f));
 
             if (Time.time > _cueUntil) _cue.text = "";
             if (_steak == null) return;

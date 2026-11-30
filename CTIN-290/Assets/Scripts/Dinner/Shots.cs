@@ -4,26 +4,47 @@ using UnityEngine;
 
 namespace Dinner
 {
+    /// What a pair of hands looks like: the sleeve, its cuff, the skin, and (late in life) age spots.
+    public struct HandLook
+    {
+        public Color Skin, Sleeve, Cuff;
+        public bool Spots;
+        public static HandLook Adult => new HandLook { Skin = new Color(0.87f, 0.68f, 0.55f), Sleeve = new Color(0.22f, 0.27f, 0.36f), Cuff = new Color(0.9f, 0.89f, 0.86f) };
+        public static HandLook Mom => new HandLook { Skin = new Color(0.88f, 0.7f, 0.58f), Sleeve = Mother.SweaterColor, Cuff = Color.Lerp(Mother.SweaterColor, Color.white, 0.2f) };
+    }
+
     /// Your hands: a sleeve, a palm and four fingers, built in life-size units and scaled with the kitchen.
     /// The root's +z runs from the elbow to the palm.
     public class Hand : MonoBehaviour
     {
         public const float Length = 0.34f;   // elbow to palm centre, life size
+        /// The look Build uses when none is passed: the player's, set by DinnerGame from the level's life stage.
+        public static HandLook Look = HandLook.Adult;
         readonly List<Transform> _fingers = new List<Transform>();
         float _grip, _gripTarget;
 
-        public static Hand Build(string name, float scale)
+        public static Hand Build(string name, float scale) => Build(name, scale, Look);
+
+        public static Hand Build(string name, float scale, HandLook look)
         {
             var root = new GameObject(name).transform;
             root.localScale = Vector3.one * scale;
-            var sleeve = Visuals.Opaque(new Color(0.22f, 0.27f, 0.36f), 0.2f);
-            var cuff = Visuals.Opaque(new Color(0.9f, 0.89f, 0.86f), 0.25f);
-            var skin = Visuals.Opaque(new Color(0.87f, 0.68f, 0.55f), 0.3f);
+            var sleeve = Visuals.Opaque(look.Sleeve, 0.2f);
+            var cuff = Visuals.Opaque(look.Cuff, 0.25f);
+            var skin = Visuals.Opaque(look.Skin, 0.3f);
             const float L = Length;
             Rot(Visuals.Primitive(PrimitiveType.Cylinder, "Sleeve", root, new Vector3(0f, 0f, L * 0.36f), new Vector3(0.085f, L * 0.38f, 0.085f), sleeve));
             Rot(Visuals.Primitive(PrimitiveType.Cylinder, "Cuff", root, new Vector3(0f, 0f, L * 0.76f), new Vector3(0.089f, 0.02f, 0.089f), cuff));
             Rot(Visuals.Primitive(PrimitiveType.Cylinder, "Wrist", root, new Vector3(0f, 0f, L * 0.86f), new Vector3(0.062f, 0.03f, 0.062f), skin));
             Visuals.Primitive(PrimitiveType.Sphere, "Palm", root, new Vector3(0f, 0f, L), new Vector3(0.085f, 0.04f, 0.1f), skin);
+            if (look.Spots)
+            {
+                // a few liver spots on the back of the hand
+                var spot = Visuals.Opaque(Color.Lerp(look.Skin, new Color(0.45f, 0.3f, 0.22f), 0.55f), 0.3f);
+                Vector3[] at = { new Vector3(-0.018f, 0.0185f, L - 0.012f), new Vector3(0.012f, 0.019f, L + 0.008f), new Vector3(0.022f, 0.017f, L - 0.025f), new Vector3(-0.005f, 0.0195f, L + 0.022f) };
+                for (int i = 0; i < at.Length; i++)
+                    Visuals.Primitive(PrimitiveType.Sphere, "Spot", root, at[i], new Vector3(0.011f + i % 2 * 0.004f, 0.004f, 0.009f + i % 3 * 0.003f), spot);
+            }
             var h = root.gameObject.AddComponent<Hand>();
             for (int i = 0; i < 4; i++)
             {
@@ -143,6 +164,33 @@ namespace Dinner
                     var sprig = Rosemary(root, root.position + new Vector3((i - 1.5f) * size * 0.16f, size * 0.62f, 0f), i * 40f, size * 1.25f);
                     sprig.localRotation = Quaternion.Euler(-78f + i * 5f, i * 47f, 0f);   // standing up out of the tub
                 }
+            return root;
+        }
+
+        /// A steak cut into strips and fanned out, cut faces up. Across each strip, crust to crust: the crust, a
+        /// grey-brown band where the heat went in, and the middle (`inside`). `length`: a strip's length, world units.
+        public static Transform SlicedSteak(Transform parent, Vector3 basePos, float yaw, float length, Color inside, Color crust, int slices = 4)
+        {
+            var root = Root("SlicedSteak", parent, basePos);
+            root.rotation = Quaternion.Euler(0f, yaw, 0f);
+            var coreMat = Visuals.Opaque(inside, 0.55f);
+            var bandMat = Visuals.Opaque(Color.Lerp(inside, new Color(0.55f, 0.4f, 0.33f), 0.55f), 0.45f);
+            var crustMat = Visuals.Opaque(Color.Lerp(crust, Color.black, 0.15f), 0.3f);
+            float thick = length * 0.42f, h = length * 0.22f;   // crust to crust (the steak's thickness); how tall a strip stands
+            for (int i = 0; i < slices; i++)
+            {
+                float k = i - (slices - 1) * 0.5f;
+                var s = new GameObject("Slice").transform;
+                s.SetParent(root, false);
+                s.localPosition = new Vector3(k * thick * 0.92f, h * 0.5f + Mathf.Abs(k) * 0.002f, -Mathf.Abs(k) * length * 0.05f);
+                s.localRotation = Quaternion.Euler(0f, k * 9f, 0f);   // fanned, each overlapping the next
+                Visuals.Primitive(PrimitiveType.Cube, "Core", s, Vector3.zero, new Vector3(thick * 0.5f, h, length * 0.96f), coreMat);
+                for (int e = -1; e <= 1; e += 2)
+                {
+                    Visuals.Primitive(PrimitiveType.Cube, "Band", s, new Vector3(e * thick * 0.32f, 0f, 0f), new Vector3(thick * 0.16f, h * 1.005f, length * 0.98f), bandMat);
+                    Visuals.Primitive(PrimitiveType.Cube, "Crust", s, new Vector3(e * thick * 0.44f, 0f, 0f), new Vector3(thick * 0.1f, h * 1.01f, length), crustMat);
+                }
+            }
             return root;
         }
 

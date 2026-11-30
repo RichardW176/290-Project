@@ -1,0 +1,172 @@
+using System;
+using System.Collections;
+using UnityEngine;
+
+namespace Dinner
+{
+    /// Mom's side of the stove.
+    /// Level 1 (MomRole.Cooks), the tutorial: you watch her cook. She asks for one key at a time (heat, flip,
+    /// serve) and waits for it, doing it herself if you take too long; the salting and the butter are hers,
+    /// so you see the moves you'll learn next time.
+    /// Level 2 (MomRole.Guides): you cook. She points at whatever's next, mostly the seasoning and basting.
+    public class Coach : MonoBehaviour
+    {
+        public static readonly Color MomColor = new Color(0.93f, 0.62f, 0.64f);
+
+        DinnerHUD _hud;
+        SteakCooking _steak;
+        Mother _mom;
+        Hand _pointer;                  // Level 2: the hand she reaches in with
+        Func<Vector3> _pointerHover;    // where that hand goes when she's pointing
+        Hand _restHand;                 // ... and the one it swaps with at her side
+        int _side;                      // which of her arms that is
+        bool _tips;
+        string _tip = "";
+        float _tipSince, _point;
+        bool _pressed;
+
+        /// The key the tutorial is waiting for ("" while you only watch).
+        public string Expected { get; private set; } = "";
+
+        public void Setup(DinnerHUD hud, SteakCooking steak, Mother mom)
+        {
+            _hud = hud; _steak = steak; _mom = mom;
+        }
+
+        /// Level 2: the hand that points (one of Mom's, on arm `side`), the hand it replaces at her side, and where
+        /// it hovers over the pan.
+        public void SetPointer(Hand pointer, Hand restHand, int side, Func<Vector3> hover)
+        {
+            _pointer = pointer; _restHand = restHand; _side = side; _pointerHover = hover;
+        }
+
+        public void Say(string line, float talkSeconds = 2f)
+        {
+            _hud.SetSubtitle("Mom", MomColor, line, false);
+            if (_mom != null) _mom.Talk(talkSeconds);
+        }
+
+        public void Hush() { _hud.ClearSubtitle(); _hud.HighlightKey(""); Expected = ""; }
+
+        // ------------------------------------------------------------------ Level 1: she cooks
+
+        public bool Allows(string key) => key == Expected;
+        public void Pressed(string key) { if (key == Expected && key != "") _pressed = true; }
+
+        static string Press(string key) => "  <color=#B9772F>— press <b>" + key + "</b></color>";
+
+        /// One steak, start to plate. Returns once it's served.
+        public IEnumerator MomCooks()
+        {
+            if (_mom != null) _mom.LookAt(_steak.PanCenter);
+            yield return Line("Steaks go in once the pan's hot. Hear that?", 2.6f);
+            yield return Ask("H", "Turn the heat up for me?", 10f,
+                () => { while (_steak.HeatLevel != Heat.High) _steak.CycleHeat(); }, "There. All the way up.");
+            yield return Line("A pinch of salt on top. That part's my job.", 2.4f, () => _steak.Season());
+            _hud.Reveal("Sides");
+            yield return Wait("Those cards are the two sides. We wait for a brown crust on the one underneath.", () => _steak.DownSear >= 0.75f || _steak.Doneness >= 0.45f, 30f);
+            yield return Ask("F", "See the brown edge? Flip them!", 8f, () => _steak.Flip(), "Like that. You'll do it next time.");
+            yield return Line("Salt this side too.", 2f, () => _steak.Season());
+            yield return Line("And butter. Watch how I spoon it over.", 2.2f, () => _steak.AddButter());
+            for (int i = 0; i < 3; i++) { yield return new WaitForSeconds(0.8f); _steak.AddButter(); }
+            _hud.Reveal("Bar");
+            yield return Wait("See the bar at the top? When it reaches the green, it's done.", () => _steak.Doneness >= 0.66f, 60f);
+            yield return Ask("E", "It's in the green. Take it off the heat!", 8f, () => _steak.Serve(), "There. Go sit down, I'll bring the plates.");
+            if (_mom != null) _mom.LookAhead();
+        }
+
+        IEnumerator Line(string line, float seconds, Action act = null)
+        {
+            Say(line, seconds * 0.8f);
+            act?.Invoke();
+            yield return new WaitForSeconds(seconds);
+        }
+
+        IEnumerator Wait(string line, Func<bool> until, float max)
+        {
+            Say(line, 2f);
+            for (float t = 0f; t < max && !until(); t += Time.deltaTime) yield return null;
+        }
+
+        /// Ask for a key and wait; after `patience` seconds she does it herself.
+        IEnumerator Ask(string key, string line, float patience, Action momDoesIt, string momDidIt)
+        {
+            Expected = key; _pressed = false;
+            Say(line + Press(key), 1.6f);
+            _hud.Reveal(key);   // the key's first appearance on screen is when she asks for it
+            _hud.HighlightKey(key);
+            for (float t = 0f; t < patience && !_pressed; t += Time.deltaTime) yield return null;
+            Expected = "";
+            _hud.HighlightKey("");
+            if (_pressed) { Say(Praise(), 0.8f); yield return new WaitForSeconds(1.2f); yield break; }
+            momDoesIt();
+            Say(momDidIt, 1.6f);
+            yield return new WaitForSeconds(1.8f);
+        }
+
+        static string Praise()
+        {
+            string[] p = { "Good!", "That's it.", "Perfect.", "Just like that." };
+            return p[UnityEngine.Random.Range(0, p.Length)];
+        }
+
+        // ------------------------------------------------------------------ Level 2: she points
+
+        public void Tips(bool on)
+        {
+            _tips = on;
+            if (!on) { _tip = ""; Hush(); }
+        }
+
+        /// What Mom would say right now, and the key it's about. "" when there's nothing to add.
+        string NextTip(out string key)
+        {
+            var s = _steak;
+            key = "";
+            if (s == null || s.Served || !s.HasSteaks) return "";
+            if (s.Smoking) { key = "H"; return "Too hot! Turn it down."; }
+            if (s.Flips == 0 && !s.UpSalted) { key = "S"; return "Salt the top before anything else."; }
+            if (s.Flips == 0 && s.DownSear >= 0.75f) { key = "F"; return "See that brown edge? Flip it."; }
+            if (s.Flips > 0 && !s.UpSalted) { key = "S"; return "Salt this side too."; }
+            if (s.Doneness >= 0.64f) { key = "E"; return "It's in the green. Plate it!"; }
+            if (s.Flips > 0 && !s.ButterIn && s.Doneness >= 0.3f) { key = "B"; return "Now a knob of butter."; }
+            if (s.ButterIn && s.Baste < 0.99f) { key = "B"; return "Tip the pan and spoon it over the top. Keep going."; }
+            if (s.Flips > 0 && s.Evenness < 0.55f && s.DownSear >= 0.6f) { key = "F"; return "Flip it again so both sides cook the same."; }
+            return "";
+        }
+
+        void Update()
+        {
+            if (_tips)
+            {
+                var tip = NextTip(out var key);
+                if (tip != _tip)
+                {
+                    _tip = tip; _tipSince = Time.time;
+                    if (tip.Length > 0) { Say(tip + Press(key), 1.6f); _hud.Reveal(key); _hud.HighlightKey(key); }
+                    else _hud.HighlightKey("");
+                }
+                if (_tip.Length == 0 && Time.time - _tipSince > 1.2f) _hud.ClearSubtitle();
+            }
+
+            // her hand comes in over the pan while she's pointing at something, and goes back to her side after
+            if (_pointer != null && _pointerHover != null && _mom != null)
+            {
+                _point = Mathf.MoveTowards(_point, _tips && _tip.Length > 0 ? 1f : 0f, Time.deltaTime * 2.2f);
+                bool showPointer = _point > 0.02f;
+                _pointer.gameObject.SetActive(showPointer);
+                if (_restHand != null) _restHand.gameObject.SetActive(!showPointer);
+                if (showPointer)
+                {
+                    var shoulder = _mom.ShoulderPosition(_side);
+                    var rest = shoulder + Vector3.down * 0.55f * _mom.transform.lossyScale.y;
+                    float e = Mathf.SmoothStep(0f, 1f, _point);
+                    var palm = Vector3.Lerp(rest, _pointerHover(), e) + Vector3.up * Mathf.Sin(Time.time * 3f) * 0.006f * e;
+                    _pointer.Reach(palm, palm - shoulder + Vector3.up * 0.15f, -70f);
+                    _mom.AttachHand(_side, _pointer);
+                }
+                else if (_restHand != null) _mom.AttachHand(_side, _restHand);
+            }
+        }
+    }
+}

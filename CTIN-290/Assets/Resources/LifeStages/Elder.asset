@@ -1,0 +1,38 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 40cb0e108ec34f3786f1c7d4e6d1d243, type: 3}
+  m_Name: Elder
+  m_EditorClassIdentifier: Assembly-CSharp::Dinner.LifeStageProfile
+  Stage: 3
+  Place: Apartment
+  Age: 78
+  IntroLine: "Your hands know this by heart. They just don't hold still anymore."
+  StartHour: 17
+  Cutscene:
+  - {fileID: 2800000, guid: b43dc5e05ea54099aa3858a1024cec09, type: 3}
+  PanelSeconds: 3.2
+  ShowTitle: 0
+  Steaks: 1
+  Fridge: 0
+  Sliced: 1
+  Mom: 0
+  ShownAtStart: H F S B E Bar Sides
+  EyeHeight: 1.52
+  HandSize: 0.97
+  Skin: {r: 0.86, g: 0.74, b: 0.68, a: 1}
+  Sleeve: {r: 0.55, g: 0.47, b: 0.4, a: 1}
+  Cuff: {r: 0.6, g: 0.52, b: 0.45, a: 1}
+  AgeSpots: 1
+  Tremor: 0.6
+  Reaction: 0.45
+  EndHeading: "Some things your hands remember."
+  EndLine: "The apartment, age 78."
