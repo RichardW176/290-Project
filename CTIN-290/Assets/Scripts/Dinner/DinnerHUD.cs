@@ -338,7 +338,7 @@ namespace Dinner
         {
             int total = caught.Count + missed.Count;
             var sb = new System.Text.StringBuilder();
-            sb.AppendLine("<size=56><b><color=#E0B05E>The evening was over before you noticed.</color></b></size>");
+            sb.AppendLine("<size=56><b><color=#E0B05E>The day was over before you noticed.</color></b></size>");
             sb.AppendLine("<size=26><i>" + clock + ". Everyone's gone. The pan is in the sink.</i></size>\n");
             int sum = 0;
             sb.AppendLine("<b><color=#E0B05E>THE STEAKS</color></b>");

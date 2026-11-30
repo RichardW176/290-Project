@@ -42,7 +42,12 @@ During shot 6 the friends sit back (`FriendCharacter.SitBack`) so their arms don
 ## Tuning knobs (on the `DinnerGame` component)
 
 - `SteaksToCook`, `RatingSeconds` — how many rounds, how long the rating card stays up.
-- `CookingMinutesPerSecond` — how fast the wall clock moves (the light dims with it).
+- `DayStartHour`, `DayEndHour`, `RoundSeconds` — the day runs from 9 AM to 10:30 PM, split evenly across
+  the rounds. A round at a steady pace (`RoundSeconds`) uses up its slice; a slow one waits at the end of
+  it, a quick one skips ahead on the cut to the fridge — so steak 1 is always the morning and the last is
+  the evening. `DayCycle` keys the sun (angle, colour, strength), the procedural sky, the ambient light and
+  the kitchen lamps to the hour: morning sun through the open side, midday high and white, gold then
+  orange as it swings behind the walls, then a dim blue moon with the lamps on.
 - `WorldScale` — the kitchen model is ~1.4× life size; friends and camera heights scale with it.
 - `PanCenter`, `TableCenter`, `SeatHeight` — found from the model at startup; override if the model changes.
   The pan goes on the **front-left burner** (as you face the stove), found from the grate's bars, and its

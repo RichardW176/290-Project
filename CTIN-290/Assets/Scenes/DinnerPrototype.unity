@@ -262,8 +262,9 @@ MonoBehaviour:
     m_Extent: {x: 0, y: 0, z: 0}
   SpareBurner: {x: 0, y: 0, z: 0}
   WallColor: {r: 0.8, g: 0.68, b: 0.58, a: 1}
-  StartHour: 19
-  CookingMinutesPerSecond: 0.6
+  DayStartHour: 9
+  DayEndHour: 22.5
+  RoundSeconds: 100
   SteaksToCook: 3
   RatingSeconds: 5
   Pack:

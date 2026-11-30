@@ -33,10 +33,12 @@ namespace Dinner
         [HideInInspector] public Vector3 SpareBurner;                              // front-right burner: the spatula rests there
         [HideInInspector] public Color WallColor = new Color(0.8f, 0.68f, 0.58f);
         [NonSerialized] public Renderer FridgeBody, FridgeDoor;                    // found by KitchenLayout; null if the model has no fridge
+        [NonSerialized] public List<Renderer> WindowGlow = new List<Renderer>();      // the glowing "outside" behind the windows
 
-        [Header("Clock")]
-        public int StartHour = 19;
-        public float CookingMinutesPerSecond = 0.6f;
+        [Header("Clock — the day runs morning to night across the rounds")]
+        public float DayStartHour = 9f;     // the friends arrive
+        public float DayEndHour = 22.5f;    // they leave
+        public float RoundSeconds = 100f;   // a round at a steady pace uses up its share of the day; dawdle and the clock waits at the end of it
 
         [Header("Rounds")]
         public int SteaksToCook = 3;
@@ -76,6 +78,7 @@ namespace Dinner
         bool _forcedServe;
         Transform[] _plates = new Transform[0];   // one per friend, filled by DressTable
         Fridge _fridge;
+        DayCycle _day;
         CamPose _tablePose;
 
         void Start()
@@ -107,12 +110,13 @@ namespace Dinner
             ComputePoses();
             _cam.Set(Attention.Intro, true);
 
-            // light: warm early evening, dims as the clock runs
+            // light: the sun, sky and lamps follow the clock from morning to night (DayCycle)
             foreach (var l in FindObjectsByType<Light>(FindObjectsSortMode.None)) if (l.type == LightType.Directional) _sun = l;
-            if (_sun == null) { _sun = new GameObject("Evening Sun").AddComponent<Light>(); _sun.type = LightType.Directional; _sun.transform.rotation = Quaternion.Euler(45f, -30f, 0f); }
+            if (_sun == null) { _sun = new GameObject("Sun").AddComponent<Light>(); _sun.type = LightType.Directional; }
             _sun.shadows = LightShadows.Soft;
             _tableLamp = MakeLamp("TableLamp", TableCenter + Vector3.up * 1.6f * WorldScale * 0.8f, new Color(1f, 0.82f, 0.6f), 1.2f, 6f);
             _hoodLamp = MakeLamp("HoodLamp", PanCenter + new Vector3(0f, 1.0f, 0.1f), new Color(1f, 0.95f, 0.85f), 1.4f, 3f);
+            _day = new DayCycle(_sun, _tableLamp, _hoodLamp, WindowGlow);
 
             // the pan, on the stove (steaks arrive when each round starts)
             _steak = new GameObject("Steaks").AddComponent<SteakCooking>();
@@ -407,7 +411,7 @@ namespace Dinner
             _cam.Set(Attention.Intro, instant: true);
             _hud.SetChrome(true);
             _hud.SetRound("Dinner for three");
-            _hud.ShowCard("", "Three friends. " + SteaksToCook + " rounds of steak. The pan is already hot.", 3.4f);
+            _hud.ShowCard("", "Three friends, all day. " + SteaksToCook + " rounds of steak, morning to night. The pan is already hot.", 3.4f);
             yield return new WaitForSeconds(3.8f);
 
             for (Round = 1; Round <= SteaksToCook; Round++)
@@ -415,7 +419,11 @@ namespace Dinner
                 // --- shot 4: into the fridge for the steaks
                 Current = Phase.Fetch;
                 _hud.SetRound("Steak " + Round + " <alpha=#80>of " + SteaksToCook);
-                if (Round > 1) _hud.ShowCard("Steak " + Round + " of " + SteaksToCook, "", 2.2f);
+                if (Round > 1)
+                {
+                    float sliceStart = (DayEndHour - DayStartHour) * 60f / SteaksToCook * (Round - 1);
+                    _hud.ShowCard("Steak " + Round + " of " + SteaksToCook, DayCycle.Part(DayStartHour + Mathf.Max(_clockMinutes, sliceStart) / 60f), 2.2f);
+                }
                 if (_fridge != null) yield return _fridge.Play(_cam, Round == 1 ? 3.2f : 2.6f);
 
                 // --- shot 5: the stove
@@ -458,6 +466,7 @@ namespace Dinner
             // --- goodnight
             Current = Phase.Ending;
             _talk.Stop();
+            AdvanceClock(0f);   // it's night now, however early the last steak went out
             string clock = ClockString();
             _hud.ClearSubtitle();
             _hud.ShowCard("", "Coats. Hugs at the door.", 3.5f);
@@ -504,10 +513,9 @@ namespace Dinner
         void Update()
         {
             if (_hud == null) return;
-            float rate = Current == Phase.Fetch || Current == Phase.Cooking || Current == Phase.Rating ? CookingMinutesPerSecond : 0f;
-            _clockMinutes += rate * Time.deltaTime;
+            AdvanceClock(Time.deltaTime);
             _hud.SetClock(ClockString(), "Friday");
-            EveningLight();
+            _day.Update(HourOfDay, Time.deltaTime, Current == Phase.Ending);
             HandleInput();
             UpdateHud();
         }
@@ -583,19 +591,26 @@ namespace Dinner
             if (Current == Phase.Cooking && !caught && !_cam.AttendingFriends) _hud.PanCue("...you missed something", 2.2f);
         }
 
-        void EveningLight()
+        /// Each round owns an equal slice of the day. Inside it the clock runs so a steady round uses the slice
+        /// up in `RoundSeconds`; a slow round waits at the end of its slice, a quick one skips ahead on the cut
+        /// to the fridge. So however you play, steak 1 is the morning and the last one is the evening.
+        void AdvanceClock(float dt)
         {
-            float t = Mathf.Clamp01(_clockMinutes / 270f);   // 7:00 PM -> 11:30 PM
-            _sun.intensity = Mathf.Lerp(1.05f, 0.12f, t);
-            _sun.color = Color.Lerp(new Color(1f, 0.87f, 0.72f), new Color(0.45f, 0.5f, 0.78f), t);
-            _tableLamp.intensity = Mathf.Lerp(1.2f, 2.6f, t);
-            _hoodLamp.intensity = Current == Phase.Ending ? Mathf.Lerp(1.4f, 0.4f, t) : 1.4f;
-            RenderSettings.ambientIntensity = Mathf.Lerp(1f, 0.4f, t);
+            float day = (DayEndHour - DayStartHour) * 60f, share = day / Mathf.Max(1, SteaksToCook);
+            if (Current == Phase.Fetch || Current == Phase.Cooking || Current == Phase.Rating)
+            {
+                float from = share * (Round - 1), to = share * Round;
+                if (_clockMinutes < from) _clockMinutes = from;
+                _clockMinutes = Mathf.Min(to, _clockMinutes + share / Mathf.Max(1f, RoundSeconds) * dt);
+            }
+            else if (Current == Phase.Ending) _clockMinutes = Mathf.Max(_clockMinutes, day);
         }
+
+        float HourOfDay => DayStartHour + _clockMinutes / 60f;
 
         string ClockString()
         {
-            int total = StartHour * 60 + Mathf.FloorToInt(_clockMinutes);
+            int total = Mathf.FloorToInt(DayStartHour * 60f + _clockMinutes);
             int h = (total / 60) % 24, m = total % 60;
             int h12 = h % 12 == 0 ? 12 : h % 12;
             return h12 + ":" + m.ToString("00") + (h >= 12 ? " PM" : " AM");
@@ -640,6 +655,15 @@ namespace Dinner
             }
             if (hasStove) FindBurners(g, stove, renderers);
             FindFridge(g, renderers);
+            // the view out of the window is a thin plane with a strong glow; the day cycle drives it
+            g.WindowGlow.Clear();
+            foreach (var r in renderers)
+            {
+                var m = r.sharedMaterial;
+                bool glows = m != null && m.IsKeywordEnabled("_EMISSION") && m.HasProperty("_EmissionColor") && m.GetColor("_EmissionColor").maxColorComponent > 2f;
+                var s = r.bounds.size;
+                if (glows && Mathf.Min(s.x, Mathf.Min(s.y, s.z)) < 0.05f && Mathf.Max(s.x, Mathf.Max(s.y, s.z)) > 0.5f) g.WindowGlow.Add(r);
+            }
             if (hasCloth) { g.TableCenter = new Vector3(cloth.center.x, cloth.max.y, cloth.center.z); g.TableSize = cloth.size; }
 
             // --- geometry takes over for whatever the names didn't settle
