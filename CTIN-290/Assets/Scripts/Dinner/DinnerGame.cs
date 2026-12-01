@@ -686,13 +686,13 @@ namespace Dinner
             return Pose(at, new Vector3(PanCenter.x - 0.1f, CounterSpot.y + 0.22f, PanCenter.z + 0.1f), 68f);
         }
 
-        /// The title's shot: low beside the pan on the counter side, the steaks just over the rim, the tiles behind.
-        /// Aimed a little above the pan so the steaks sit in the middle of the frame, clear of the name at the top
-        /// and the buttons at the bottom.
+        /// The title's shot: beside the pan on the counter side, high enough to see over its rim to the steaks lying on
+        /// its floor, the tiles behind. Aimed below the steaks so they sit above the middle of the frame, between the
+        /// name at the top and the buttons at the bottom.
         CamPose TitlePose()
         {
-            var at = PanCenter + new Vector3(0.66f, 0.2f, 0.26f);
-            return Pose(at, PanCenter + new Vector3(0f, 0.1f, -0.03f), 32f);
+            var at = PanCenter + new Vector3(0.7f, 0.3f, 0.27f);
+            return Pose(at, PanCenter + new Vector3(0f, -0.04f, -0.02f), 34f);
         }
 
         /// Behind the end screen: the scene's EndShot if it has one, else the close-up set by EndShotFrom/At/Fov.

@@ -92,7 +92,9 @@ namespace Dinner
             yield return Wait("See the Heat bar at the top? When the orange reaches the red, it's done.", Perfect, 60f);
             if (WaitsForPlayer)
             {
-                // a perfect medium rare: slow down, ask for the serve, wait for it
+                // the orange is in the red: the steak is made exactly perfect (it's within a whisker), time slows, and
+                // she waits for the serve
+                _steak.MakePerfect();
                 yield return SlowForKey("E", "Perfect. Take it off the heat!", "Go on, press E!", null);
                 Say("There. Go sit down, I'll bring the plates.", 1.6f);
                 _steak.DoneCap = _steak.SearCap = float.MaxValue;
@@ -101,11 +103,10 @@ namespace Dinner
             if (_mom != null) _mom.LookAhead();
         }
 
-        /// The steak's done just right: with the tutorial's caps, both faces at medium rare and both crusts at their best
-        /// (so it rates perfect); otherwise, anywhere in the red.
-        bool Perfect() => WaitsForPlayer
-            ? _steak.Doneness >= SteakCooking.Target - 0.005f && _steak.UpSear >= 0.97f && _steak.DownSear >= 0.97f
-            : _steak.Doneness >= 0.66f;
+        /// Time to serve: the bar's orange is in the red. In the tutorial that waits for the second crust too (it gets
+        /// there first), so the steak is all but perfect when she calls it. (Waiting for the exact value took the
+        /// slow-cooking top face another half a minute after the bar was in the red: it looked stuck.)
+        bool Perfect() => _steak.Doneness >= 0.66f && (!WaitsForPlayer || _steak.DownSear >= 0.97f);
 
         /// Her spoonfuls of butter over the top, while she talks.
         IEnumerator Spoon(int times)

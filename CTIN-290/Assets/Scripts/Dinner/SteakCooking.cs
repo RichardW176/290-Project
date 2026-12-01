@@ -145,8 +145,16 @@ namespace Dinner
                     var off = panCenter - body.bounds.center;
                     pan.transform.position += new Vector3(off.x, 0f, off.z);
                 }
-                // where a steak actually rests: the pan's surface at its centre (low-poly pans are often solid)
-                _steakBaseY = (Props.TopSurfaceAtCenter(pan) + 0.003f - transform.position.y) / scale;
+                // where a steak actually rests: the pan's floor under where the steaks go. (This used to take the
+                // highest point near the middle of pan-plus-handle, which is the rim: the steaks hovered at rim height.)
+                float floorY = float.NaN;
+                foreach (var at in new[] { Vector3.zero, new Vector3(-0.075f, 0f, 0f), new Vector3(0.075f, 0f, -0.01f), new Vector3(0f, 0f, 0.07f), new Vector3(0f, 0f, -0.07f) })
+                {
+                    float y = Props.SurfaceUnder(pan, transform.TransformPoint(at));
+                    if (!float.IsNaN(y) && (float.IsNaN(floorY) || y > floorY)) floorY = y;
+                }
+                if (float.IsNaN(floorY)) floorY = Props.TopSurfaceAtCenter(pan);   // meshes that can't be read
+                _steakBaseY = (floorY + 0.002f - transform.position.y) / scale;
                 // the handle runs out along +z to the far side of the model's bounds
                 var pb = Props.WorldBounds(pan);
                 var fwd = transform.forward;
@@ -232,7 +240,15 @@ namespace Dinner
         public bool Hold { get; set; }
 
         /// The tutorial's perfect steak: no face cooks past DoneCap or crusts past SearCap. Off (infinite) unless set.
+        /// While they're set the butter can't burn either (no smoke, no alarm): nothing goes wrong in the tutorial.
         [System.NonSerialized] public float DoneCap = float.MaxValue, SearCap = float.MaxValue;
+        bool Capped => DoneCap < float.MaxValue;
+
+        /// The tutorial's steak as it's served: exactly medium rare through, a full crust on both sides.
+        public void MakePerfect()
+        {
+            foreach (var s in _steaks) { s.A.Done = s.B.Done = Target; s.A.Sear = s.B.Sear = 1f; }
+        }
 
         public void SetShowcase(bool on)
         {
@@ -444,7 +460,7 @@ namespace Dinner
             }
 
             // butter can only take so much of a hot pan
-            _butterOnHigh = cooks && ButterIn && HeatLevel == Heat.High ? _butterOnHigh + dt : Mathf.Max(0f, _butterOnHigh - dt);
+            _butterOnHigh = cooks && ButterIn && HeatLevel == Heat.High && !Capped ? _butterOnHigh + dt : Mathf.Max(0f, _butterOnHigh - dt);
 
             // sound + steam follow the heat; smoke follows neglect
             float d = Doneness;

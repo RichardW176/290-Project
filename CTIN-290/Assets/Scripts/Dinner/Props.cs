@@ -55,6 +55,37 @@ namespace Dinner
             return float.IsNegativeInfinity(best) ? b.max.y : best;
         }
 
+        /// The world height of the model's top-most surface straight under `point` (x and z): where something set
+        /// down there would rest, such as the floor of a pan rather than its rim. Works from the triangles, so it
+        /// doesn't matter where the mesh happens to have vertices. NaN if nothing of the model is under the point
+        /// (or its meshes can't be read, as in a build).
+        public static float SurfaceUnder(GameObject go, Vector3 point)
+        {
+            float best = float.NaN;
+            foreach (var mf in go.GetComponentsInChildren<MeshFilter>(true))
+            {
+                if (mf.sharedMesh == null) continue;
+                Vector3[] verts; int[] tris;
+                try { verts = mf.sharedMesh.vertices; tris = mf.sharedMesh.triangles; } catch { continue; }
+                var m = mf.transform.localToWorldMatrix;
+                for (int i = 0; i < verts.Length; i++) verts[i] = m.MultiplyPoint3x4(verts[i]);
+                for (int t = 0; t + 2 < tris.Length; t += 3)
+                {
+                    Vector3 a = verts[tris[t]], b = verts[tris[t + 1]], c = verts[tris[t + 2]];
+                    // is the point inside the triangle, seen from above? (barycentric, in x and z)
+                    float d = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
+                    if (Mathf.Abs(d) < 1e-10f) continue;   // edge-on
+                    float u = ((b.z - c.z) * (point.x - c.x) + (c.x - b.x) * (point.z - c.z)) / d;
+                    float v = ((c.z - a.z) * (point.x - c.x) + (a.x - c.x) * (point.z - c.z)) / d;
+                    float w = 1f - u - v;
+                    if (u < 0f || v < 0f || w < 0f) continue;
+                    float y = u * a.y + v * b.y + w * c.y;
+                    if (float.IsNaN(best) || y > best) best = y;
+                }
+            }
+            return best;
+        }
+
         public static Bounds WorldBounds(GameObject go)
         {
             var rends = go.GetComponentsInChildren<Renderer>(true);
