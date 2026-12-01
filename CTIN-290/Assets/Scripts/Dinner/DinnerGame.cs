@@ -25,7 +25,6 @@ namespace Dinner
         public Vector3 TableCenter = new Vector3(-0.95f, 1.45f, 0.74f);
         public Vector3 TableSize = new Vector3(2.05f, 0.37f, 2.18f);
         public float SeatHeight = 0.95f;
-        public string[] HideMaterials = { "Material.013", "Material.014", "Material.016", "Material.002", "Material.001" }; // the model's own pan
         public string ChairMaterial = "Tauari wood.001";
         public string RoomMaterial = "Material.026";                                 // the cutaway room box
         [HideInInspector] public List<Vector3> ChairSeats = new List<Vector3>();   // filled by KitchenLayout, sorted by x
@@ -940,8 +939,9 @@ namespace Dinner
     /// and switches off the camera and area lights that came along with the FBX.
     public static class KitchenLayout
     {
-        /// The model's own tray, pastries, cutlery and candle on the table — replaced by the pack's setting.
-        static readonly string[] TableClutter = { "Material.007", "Material.008", "Material.030", "Material.029", "Material.022", "Material.019", "Material.018", "plate.001" };
+        // The model's own pan on the burner and its own place settings on the table are hidden by where they sit
+        // (below), not by material name: the names shift between imports, and lists of them ended up hiding the
+        // chair seats, the wooden floor, the plates on the wall shelf and a panel on the oven.
 
         public static void Apply(DinnerGame g)
         {
@@ -971,7 +971,6 @@ namespace Dinner
                         g.RoomBounds = r.bounds;
                         if (m.HasProperty("_BaseColor")) g.WallColor = m.GetColor("_BaseColor");
                     }
-                    if (Array.IndexOf(g.HideMaterials, n) >= 0 || Array.IndexOf(TableClutter, n) >= 0) r.enabled = false;
                 }
             }
             if (hasStove)
@@ -1012,6 +1011,14 @@ namespace Dinner
                     if (b.size.x * b.size.z < best) { best = b.size.x * b.size.z; g.RoomBounds = b; var m = r.sharedMaterial; if (m != null && m.HasProperty("_BaseColor")) g.WallColor = m.GetColor("_BaseColor"); }
                 }
             }
+            // the floor the furniture stands on: the top of the highest room-wide slab (the wooden layer on the base)
+            float floorTop = float.MinValue;
+            foreach (var r in renderers)
+            {
+                var b = r.bounds;
+                if (r.enabled && b.size.x > 3f && b.size.z > 3f && b.size.y < 0.5f && b.max.y < 1f) floorTop = Mathf.Max(floorTop, b.max.y);
+            }
+            if (floorTop > float.MinValue) g.FloorY = floorTop;
             foreach (var r in renderers)
             {
                 if (!r.enabled) continue;
