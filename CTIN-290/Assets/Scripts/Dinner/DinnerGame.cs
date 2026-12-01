@@ -265,19 +265,19 @@ namespace Dinner
                 spot.y = top;
                 float yaw = f.eulerAngles.y;
                 var side = Quaternion.Euler(0f, yaw, 0f);
-                var plate = Place(Pack.Plate, parent, spot, yaw, 0.30f);
+                var plate = Place(Pack.Plate, parent, spot, yaw, PlateSize);
                 _plates[i] = plate != null ? plate.transform : null;
-                Place(Pack.Fork, parent, spot + side * new Vector3(-0.21f, 0f, 0f), yaw, 0.22f);
-                Place(Pack.Knife, parent, spot + side * new Vector3(0.21f, 0f, 0f), yaw, 0.22f);
-                Place(Pack.Soda, parent, spot + side * new Vector3(0.27f, 0f, -0.15f), 0f, 0.085f);
+                Place(Pack.Fork, parent, spot + side * new Vector3(-CutleryOut, 0f, 0f), yaw, 0.22f);
+                Place(Pack.Knife, parent, spot + side * new Vector3(CutleryOut, 0f, 0f), yaw, 0.22f);
+                Place(Pack.Soda, parent, spot + side * new Vector3(CutleryOut + 0.06f, 0f, -0.15f), 0f, 0.085f);
             }
             // your place: well in from the near edge (the first kitchen's tablecloth hangs over its corners, so its
             // bounds run past the table top; the plate used to end up on the drape)
             var mine = new Vector3(TableCenter.x + 0.1f, top, TableCenter.z - Mathf.Min(TableSize.z * 0.5f - 0.35f, 0.5f));
-            var myPlate = Place(Pack.Plate, parent, mine, 0f, 0.30f);
+            var myPlate = Place(Pack.Plate, parent, mine, 0f, PlateSize);
             _myPlate = myPlate != null ? myPlate.transform : null;
-            Place(Pack.Fork, parent, mine + new Vector3(-0.21f, 0f, 0f), 0f, 0.22f);
-            Place(Pack.Knife, parent, mine + new Vector3(0.21f, 0f, 0f), 0f, 0.22f);
+            Place(Pack.Fork, parent, mine + new Vector3(-CutleryOut, 0f, 0f), 0f, 0.22f);
+            Place(Pack.Knife, parent, mine + new Vector3(CutleryOut, 0f, 0f), 0f, 0.22f);
 
             Place(Pack.Bread, parent, new Vector3(TableCenter.x - 0.12f, top, TableCenter.z + 0.02f), 20f, 0.26f);
             Place(Pack.Bottle1, parent, new Vector3(TableCenter.x - 0.5f, top, TableCenter.z + 0.36f), 0f, 0.10f);
@@ -508,21 +508,93 @@ namespace Dinner
             {
                 // cut up before it reaches the table (the elder's): strips of your steak, as pink as you left it
                 foreach (var s in steaks) Destroy(s.gameObject);
-                Garnish.SlicedSteak(served, center + side * new Vector3(-0.01f, 0f, 0.01f), yaw + 12f, 0.12f, report.Inside, report.Outside);
+                Garnish.SlicedSteak(served, center + side * new Vector3(-0.015f, 0f, 0.02f), yaw + 12f, 0.16f, report.Inside, report.Outside);
             }
-            else
-                for (int i = 0; i < steaks.Count; i++)
+            else if (steaks.Count > 0)
+            {
+                // the round's steaks side by side across the back of the plate, never through each other: each is
+                // turned long side front-to-back (keeping whichever face was up), measured, and the row shrunk a
+                // little if it wouldn't fit inside the rim. The sides go in front of them, in what room is left.
+                float radius = Mathf.Min(b.size.x, b.size.z) * 0.5f * 0.86f;
+                const float gap = 0.012f;
+                int n = steaks.Count;
+                var lo = new Vector2[n]; var hi = new Vector2[n];
+                float row = 0f, depth = 0f;
+                for (int i = 0; i < n; i++)
                 {
                     var s = steaks[i];
-                    float half = Props.WorldBounds(s.gameObject).size.y * 0.5f;
-                    s.rotation = Quaternion.Euler(0f, yaw + 70f + i * 14f, s.eulerAngles.z);   // keep whichever face was up
-                    s.position = center + side * new Vector3(-0.03f + i * 0.02f, half, 0.03f - i * 0.06f);
-                    s.SetParent(served, true);
+                    s.rotation = Quaternion.Euler(0f, yaw, s.eulerAngles.z);
+                    Footprint(s, side, out lo[i], out hi[i]);
+                    if (hi[i].x - lo[i].x > hi[i].y - lo[i].y)
+                    {
+                        s.rotation = Quaternion.Euler(0f, yaw + 90f, s.eulerAngles.z);
+                        Footprint(s, side, out lo[i], out hi[i]);
+                    }
+                    row += hi[i].x - lo[i].x;
+                    depth = Mathf.Max(depth, hi[i].y - lo[i].y);
                 }
-            Place(Pack.Fries, served, center + side * new Vector3(0.09f, 0f, -0.04f), yaw + 20f, 0.13f);
-            Place(Pack.Broccoli, served, center + side * new Vector3(-0.09f, 0f, -0.07f), yaw, 0.08f);
-            Garnish.Rosemary(served, center + side * new Vector3(-0.01f, 0.035f, 0.07f), yaw + 100f, 0.13f);
+                row += gap * (n - 1);
+                // the row's back corners inside the rim with room in front for the sides: a pair shrinks a little (to 75%)
+                float k = Mathf.Clamp(radius * 1.6f / Mathf.Max(row, 1e-4f), 0.75f, 1f);
+                if (k < 1f)
+                    for (int i = 0; i < n; i++) { steaks[i].localScale *= k; lo[i] *= k; hi[i] *= k; }
+                row = (row - gap * (n - 1)) * k + gap * (n - 1);
+                depth *= k;
+                float halfRow = row * 0.5f;
+                float back = Mathf.Sqrt(Mathf.Max(0f, radius * radius - halfRow * halfRow));
+                float rowZ = Mathf.Clamp(back - depth * 0.5f, -radius * 0.2f, radius * 0.45f);
+                float x = -halfRow, top = 0f;
+                for (int i = 0; i < n; i++)
+                {
+                    var s = steaks[i];
+                    float w = hi[i].x - lo[i].x;
+                    var at = new Vector2(x + w * 0.5f, rowZ) - (lo[i] + hi[i]) * 0.5f;   // its footprint's centre onto its slot
+                    s.position = center + side * new Vector3(at.x, 0f, at.y);
+                    s.position += Vector3.up * (center.y - Props.WorldBounds(s.gameObject).min.y);   // resting on the plate
+                    top = Mathf.Max(top, Props.WorldBounds(s.gameObject).max.y);
+                    s.SetParent(served, true);
+                    x += w + gap;
+                }
+                // the sides in front of the row, as big as the room there allows
+                float room = (rowZ - depth * 0.5f) + radius;   // from the row's front edge to the rim
+                float fries = Mathf.Clamp(room * 0.95f, 0.06f, 0.13f), broccoli = Mathf.Clamp(room * 0.7f, 0.05f, 0.08f);
+                float frontZ = rowZ - depth * 0.5f - 0.006f;
+                Place(Pack.Fries, served, center + side * new Vector3(radius * 0.32f, 0f, frontZ - fries * 0.42f), yaw + 20f, fries);
+                Place(Pack.Broccoli, served, center + side * new Vector3(-radius * 0.34f, 0f, frontZ - broccoli * 0.45f), yaw, broccoli);
+                // a sprig laid along the first steak
+                float firstX = -halfRow + (hi[0].x - lo[0].x) * 0.5f;
+                var sprig = center + side * new Vector3(firstX, 0f, rowZ);
+                Garnish.Rosemary(served, new Vector3(sprig.x, top + 0.004f, sprig.z), yaw + 6f, Mathf.Min(0.11f, depth * 0.85f));
+                return who;
+            }
+            Place(Pack.Fries, served, center + side * new Vector3(0.12f, 0f, -0.06f), yaw + 20f, 0.13f);
+            Place(Pack.Broccoli, served, center + side * new Vector3(-0.12f, 0f, -0.09f), yaw, 0.08f);
+            Garnish.Rosemary(served, center + side * new Vector3(-0.015f, 0.035f, 0.09f), yaw + 100f, 0.13f);
             return who;
+        }
+
+        // a dinner plate (28 cm at life size: room for the round's pair of steaks side by side) and its cutlery
+        const float PlateSize = 0.40f, CutleryOut = 0.27f;
+
+        /// How far `t`'s meshes reach across (x) and along (y) a plate turned `frame`, measured from `t`'s pivot,
+        /// in world units: the corners of each mesh's own bounds, so a turned steak isn't over-measured.
+        static void Footprint(Transform t, Quaternion frame, out Vector2 min, out Vector2 max)
+        {
+            min = new Vector2(float.MaxValue, float.MaxValue); max = -min;
+            var inv = Quaternion.Inverse(frame);
+            foreach (var mf in t.GetComponentsInChildren<MeshFilter>())
+            {
+                if (mf.sharedMesh == null) continue;
+                var lb = mf.sharedMesh.bounds;
+                for (int c = 0; c < 8; c++)
+                {
+                    var corner = lb.center + Vector3.Scale(lb.extents, new Vector3((c & 1) == 0 ? -1f : 1f, (c & 2) == 0 ? -1f : 1f, (c & 4) == 0 ? -1f : 1f));
+                    var p = inv * (mf.transform.TransformPoint(corner) - t.position);
+                    min = Vector2.Min(min, new Vector2(p.x, p.z));
+                    max = Vector2.Max(max, new Vector2(p.x, p.z));
+                }
+            }
+            if (min.x > max.x) { min = Vector2.zero; max = Vector2.zero; }
         }
 
         /// A plate's own bounds, leaving out whatever's on it (`food`, may be null).
