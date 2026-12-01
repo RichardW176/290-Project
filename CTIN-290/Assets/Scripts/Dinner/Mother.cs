@@ -53,6 +53,16 @@ namespace Dinner
                 Visuals.Primitive(PrimitiveType.Cube, "Shoe", t, new Vector3(0.09f * s, 0.04f, 0.05f), new Vector3(0.11f, 0.08f, 0.26f), shoes);
             }
             _torso = Visuals.Primitive(PrimitiveType.Capsule, "Torso", t, new Vector3(0f, 1.17f, 0f), new Vector3(0.4f, 0.34f, 0.27f), sweater).transform;
+            // hips under the sweater and a ribbed hem round it, so she isn't a capsule on two sticks
+            Visuals.Primitive(PrimitiveType.Sphere, "Hips", t, new Vector3(0f, 0.88f, 0f), new Vector3(0.37f, 0.26f, 0.26f), trousers);
+            Visuals.Primitive(PrimitiveType.Cylinder, "Hem", t, new Vector3(0f, 0.93f, 0f), new Vector3(0.392f, 0.028f, 0.266f), Visuals.Opaque(SweaterColor * 0.82f, 0.25f));
+            // the apron's straps: up her back from the bow in a V and over the shoulders
+            for (int s = -1; s <= 1; s += 2)
+            {
+                Strap(t, new Vector3(0.02f * s, TieY, -0.141f), new Vector3(0.115f * s, 1.38f, -0.139f), apron);
+                Strap(t, new Vector3(0.115f * s, 1.38f, -0.139f), new Vector3(0.125f * s, 1.5f, -0.04f), apron);
+                Strap(t, new Vector3(0.125f * s, 1.5f, -0.04f), new Vector3(0.12f * s, 1.3f, 0.138f), apron);
+            }
             Visuals.Primitive(PrimitiveType.Cube, "Apron", t, new Vector3(0f, 1.0f, 0.135f), new Vector3(0.34f, 0.62f, 0.02f), apron);
             // the apron's tie: a band round her waist (just proud of the sweater), knotted in a bow at the small of
             // her back, two tails hanging from it. Two loose loops on their own read as a pair of stray dots.
@@ -76,8 +86,17 @@ namespace Dinner
             // down the back of her head to the nape: from behind (the wide shots) the bare skin there read as a blank face
             Visuals.Primitive(PrimitiveType.Sphere, "HairBack", _headPivot, new Vector3(0f, 0.095f, -0.035f), new Vector3(0.222f, 0.18f, 0.2f), hair);
             Visuals.Primitive(PrimitiveType.Sphere, "Bun", _headPivot, new Vector3(0f, 0.2f, -0.125f), new Vector3(0.11f, 0.1f, 0.1f), hair);
-            Visuals.Primitive(PrimitiveType.Cube, "EyeL", _headPivot, new Vector3(-0.045f, 0.13f, 0.1f), new Vector3(0.025f, 0.03f, 0.02f), dark);
-            Visuals.Primitive(PrimitiveType.Cube, "EyeR", _headPivot, new Vector3(0.045f, 0.13f, 0.1f), new Vector3(0.025f, 0.03f, 0.02f), dark);
+            // a face with some shape to it: round eyes under brows, a nose, ears, a little colour in the cheeks
+            var blush = Visuals.Opaque(Color.Lerp(look.Skin, new Color(0.95f, 0.55f, 0.5f), 0.45f), 0.2f);
+            for (int s = -1; s <= 1; s += 2)
+            {
+                Visuals.Primitive(PrimitiveType.Sphere, s < 0 ? "EyeL" : "EyeR", _headPivot, new Vector3(0.045f * s, 0.132f, 0.098f), new Vector3(0.026f, 0.034f, 0.018f), dark);
+                var brow = Visuals.Primitive(PrimitiveType.Capsule, "Brow", _headPivot, new Vector3(0.046f * s, 0.166f, 0.1f), new Vector3(0.011f, 0.02f, 0.011f), hair);
+                brow.transform.localRotation = Quaternion.Euler(0f, 0f, 90f - 8f * s);
+                Visuals.Primitive(PrimitiveType.Sphere, "Ear", _headPivot, new Vector3(0.104f * s, 0.115f, 0.005f), new Vector3(0.028f, 0.05f, 0.036f), skin);
+                Visuals.Primitive(PrimitiveType.Sphere, "Cheek", _headPivot, new Vector3(0.062f * s, 0.085f, 0.09f), new Vector3(0.042f, 0.028f, 0.014f), blush);
+            }
+            Visuals.Primitive(PrimitiveType.Sphere, "Nose", _headPivot, new Vector3(0f, 0.1f, 0.11f), new Vector3(0.028f, 0.03f, 0.03f), Visuals.Opaque(look.Skin * 0.95f, 0.3f));
             _mouth = Visuals.Primitive(PrimitiveType.Cube, "Mouth", _headPivot, new Vector3(0f, 0.06f, 0.105f), new Vector3(0.05f, 0.012f, 0.01f), dark).transform;
 
             for (int i = 0; i < 2; i++)
@@ -85,7 +104,17 @@ namespace Dinner
                 float side = i == Right ? 1f : -1f;   // facing +z, her right is +x
                 _shoulder[i] = Visuals.Empty(i == Right ? "ShoulderR" : "ShoulderL", t, new Vector3(0.21f * side, 1.43f, 0f)).transform;
                 _upperArm[i] = Visuals.Primitive(PrimitiveType.Capsule, i == Right ? "UpperArmR" : "UpperArmL", t, _shoulder[i].localPosition + Vector3.down * 0.15f, new Vector3(0.11f, 0.17f, 0.11f), sweater).transform;
+                Visuals.Primitive(PrimitiveType.Sphere, "ShoulderCap", t, _shoulder[i].localPosition, Vector3.one * 0.135f, sweater);   // the joint, rounded
             }
+        }
+
+
+        /// A flat strap between two points on her body.
+        static void Strap(Transform body, Vector3 from, Vector3 to, Material m)
+        {
+            var d = to - from;
+            var s = Visuals.Primitive(PrimitiveType.Cube, "ApronStrap", body, (from + to) * 0.5f, new Vector3(0.03f, d.magnitude + 0.01f, 0.008f), m);
+            s.transform.localRotation = Quaternion.FromToRotation(Vector3.up, d.normalized);
         }
 
         /// Give her a hand to hold: its root (the elbow) is where her upper arm ends.

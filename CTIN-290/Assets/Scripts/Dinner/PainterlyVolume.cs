@@ -23,6 +23,8 @@ namespace Dinner
         public ClampedFloatParameter hardness = new ClampedFloatParameter(8f, 1f, 100f);
         [Tooltip("The weave of the canvas.")]
         public ClampedFloatParameter canvas = new ClampedFloatParameter(0.4f, 0f, 1f);
+        [Tooltip("Ink outlines round the shapes of things: silhouettes and creases, as in a drawing.")]
+        public ClampedFloatParameter outline = new ClampedFloatParameter(0.75f, 0f, 1f);
         [Tooltip("Ink darkening along sharp edges.")]
         public ClampedFloatParameter ink = new ClampedFloatParameter(0.3f, 0f, 1f);
         [Tooltip("Colour: 1 is unchanged.")]

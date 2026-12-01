@@ -177,9 +177,12 @@ MonoBehaviour:
   canvas:
     m_OverrideState: 1
     m_Value: 0.4
+  outline:
+    m_OverrideState: 1
+    m_Value: 0.75
   ink:
     m_OverrideState: 1
-    m_Value: 0.22
+    m_Value: 0.15
   saturation:
     m_OverrideState: 1
     m_Value: 1.1

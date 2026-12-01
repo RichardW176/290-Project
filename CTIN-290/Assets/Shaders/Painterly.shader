@@ -22,6 +22,8 @@ Shader "Hidden/Dinner/Painterly"
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareNormalsTexture.hlsl"
 
             float _PainterlyIntensity;   // 0..1: how much of the painted picture shows
             float _PainterlyRadius;      // brush size, in pixels at 1080p
@@ -31,9 +33,11 @@ Shader "Hidden/Dinner/Painterly"
             float _PainterlyInk;         // darkening along sharp edges, 0..1
             float _PainterlySaturation;  // 1 = unchanged
             float _PainterlyStrokes;     // 0..1: wobbly, hand-drawn edges and the streaks of a brush
+            float _PainterlyOutline;     // 0..1: ink outlines round the shapes of things (where depth or the surface's direction jumps)
 
             float3 Source(float2 uv) { return saturate(SAMPLE_TEXTURE2D_X(_BlitTexture, sampler_LinearClamp, uv).rgb); }
             float Luma(float3 c) { return dot(c, float3(0.299, 0.587, 0.114)); }
+            float EyeDepth(float2 uv) { return LinearEyeDepth(SampleSceneDepth(uv), _ZBufferParams); }
 
             float Hash(float2 p) { return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
             float Noise(float2 p)
@@ -117,6 +121,24 @@ Shader "Hidden/Dinner/Painterly"
                 float gy = Luma(Source(uv + float2(0, o.y))) - Luma(Source(uv - float2(0, o.y)));
                 float edge = smoothstep(0.06, 0.32, sqrt(gx * gx + gy * gy));
                 col *= 1.0 - _PainterlyInk * 0.45 * edge;
+
+                // --- ink outlines, as a drawing has: round each shape's silhouette (depth jumps) and along its creases
+                // (the surface turns sharply), so an arm reads against a body of the same colour
+                if (_PainterlyOutline > 0.001)
+                {
+                    float2 e = texel * 1.4 * (screen.y / 1080.0);
+                    float d0 = EyeDepth(uv);
+                    float dA = EyeDepth(uv + e), dB = EyeDepth(uv - e);
+                    float dC = EyeDepth(uv + float2(-e.x, e.y)), dD = EyeDepth(uv + float2(e.x, -e.y));
+                    // second difference: flat on a receding floor or wall, large at a step
+                    float lap = (abs(dA + dB - 2.0 * d0) + abs(dC + dD - 2.0 * d0)) / max(d0, 0.05);
+                    float depthEdge = smoothstep(0.012, 0.035, lap);
+                    float3 nA = SampleSceneNormals(uv + e), nB = SampleSceneNormals(uv - e);
+                    float3 nC = SampleSceneNormals(uv + float2(-e.x, e.y)), nD = SampleSceneNormals(uv + float2(e.x, -e.y));
+                    float normalEdge = smoothstep(0.55, 1.1, length(nA - nB) + length(nC - nD));
+                    float line_ = saturate(max(depthEdge, normalEdge)) * _PainterlyOutline;
+                    col = lerp(col, col * float3(0.16, 0.12, 0.11), line_);
+                }
 
                 // --- colour, a little richer
                 float l = Luma(col);

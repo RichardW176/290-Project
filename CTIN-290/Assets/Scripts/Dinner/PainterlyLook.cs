@@ -12,7 +12,7 @@ namespace Dinner
         static readonly int Intensity = Shader.PropertyToID("_PainterlyIntensity"), Radius = Shader.PropertyToID("_PainterlyRadius"),
             Sharpness = Shader.PropertyToID("_PainterlySharpness"), Hardness = Shader.PropertyToID("_PainterlyHardness"),
             Paper = Shader.PropertyToID("_PainterlyPaper"), Ink = Shader.PropertyToID("_PainterlyInk"), Saturation = Shader.PropertyToID("_PainterlySaturation"),
-            Strokes = Shader.PropertyToID("_PainterlyStrokes");
+            Strokes = Shader.PropertyToID("_PainterlyStrokes"), Outline = Shader.PropertyToID("_PainterlyOutline");
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Hook()
@@ -40,6 +40,7 @@ namespace Dinner
             Shader.SetGlobalFloat(Ink, p.ink.value);
             Shader.SetGlobalFloat(Saturation, p.saturation.value);
             Shader.SetGlobalFloat(Strokes, p.strokes.value);
+            Shader.SetGlobalFloat(Outline, p.outline.value);
         }
     }
 }

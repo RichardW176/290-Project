@@ -20,7 +20,7 @@ namespace Dinner
         public const float Length = 0.34f;   // elbow to palm centre, life size
         /// The look Build uses when none is passed: the player's, set by DinnerGame from the level's life stage.
         public static HandLook Look = HandLook.Adult;
-        readonly List<Transform> _fingers = new List<Transform>();
+        readonly List<Transform> _fingers = new List<Transform>(), _tips = new List<Transform>();   // each finger's knuckle and second joint; the thumb last
         float _grip, _gripTarget;
 
         public static Hand Build(string name, float scale) => Build(name, scale, Look);
@@ -47,18 +47,35 @@ namespace Dinner
             }
             var h = root.gameObject.AddComponent<Hand>();
             h._sleeve = sleeve;
+            // a fuller hand: the heel of the palm, the pad at the base of the thumb, a knuckle and a nail per finger,
+            // and fingers in two joints, so a grip curls round what it holds instead of four sausages tipping over
+            var nail = Visuals.Opaque(Color.Lerp(look.Skin, new Color(1f, 0.93f, 0.9f), 0.55f), 0.55f);
+            Visuals.Primitive(PrimitiveType.Sphere, "PalmHeel", root, new Vector3(-0.004f, -0.004f, L - 0.03f), new Vector3(0.07f, 0.036f, 0.06f), skin);
+            Visuals.Primitive(PrimitiveType.Sphere, "ThumbPad", root, new Vector3(0.03f, -0.009f, L - 0.012f), new Vector3(0.042f, 0.03f, 0.056f), skin);
+            float[] reach = { 0.76f, 0.93f, 1f, 0.95f };   // little finger to index (the thumb's on the index side, +x)
             for (int i = 0; i < 4; i++)
             {
-                var knuckle = Visuals.Empty("Knuckle" + i, root, new Vector3(-0.03f + i * 0.02f, 0f, L + 0.045f)).transform;
-                var f = Visuals.Primitive(PrimitiveType.Capsule, "Finger" + i, knuckle, new Vector3(0f, 0f, 0.035f), new Vector3(0.019f, 0.036f - Mathf.Abs(i - 1.5f) * 0.004f, 0.019f), skin);
-                Rot(f);
+                float r = reach[i];
+                var knuckle = Visuals.Empty("Knuckle" + i, root, new Vector3(-0.03f + i * 0.02f, 0f, L + 0.04f - (i == 0 ? 0.006f : 0f))).transform;
+                Visuals.Primitive(PrimitiveType.Sphere, "KnuckleBump" + i, root, knuckle.localPosition + new Vector3(0f, 0.008f, -0.002f), new Vector3(0.021f, 0.014f, 0.022f), skin);
+                h._tips.Add(Joints(knuckle, 0.019f, 0.046f * r, 0.038f * r, skin, nail));
                 h._fingers.Add(knuckle);
             }
-            var thumb = Visuals.Empty("ThumbBase", root, new Vector3(0.045f, -0.005f, L - 0.01f)).transform;
+            var thumb = Visuals.Empty("ThumbBase", root, new Vector3(0.043f, -0.006f, L - 0.012f)).transform;
             thumb.localRotation = Quaternion.Euler(0f, 40f, 0f);
-            Rot(Visuals.Primitive(PrimitiveType.Capsule, "Thumb", thumb, new Vector3(0f, 0f, 0.03f), new Vector3(0.022f, 0.032f, 0.022f), skin));
+            h._tips.Add(Joints(thumb, 0.023f, 0.04f, 0.034f, skin, nail));
             h._fingers.Add(thumb);
             return h;
+        }
+
+        /// A finger from `knuckle`: the first joint, then a second that bends on its own (returned), with the nail.
+        static Transform Joints(Transform knuckle, float thick, float first, float second, Material skin, Material nail)
+        {
+            Rot(Visuals.Primitive(PrimitiveType.Capsule, "Joint1", knuckle, new Vector3(0f, 0f, first * 0.5f - 0.003f), new Vector3(thick, first * 0.5f + 0.004f, thick), skin));
+            var mid = Visuals.Empty("Joint", knuckle, new Vector3(0f, 0f, first - 0.006f)).transform;
+            Rot(Visuals.Primitive(PrimitiveType.Capsule, "Joint2", mid, new Vector3(0f, 0f, second * 0.5f - 0.003f), new Vector3(thick * 0.92f, second * 0.5f + 0.003f, thick * 0.92f), skin));
+            Visuals.Primitive(PrimitiveType.Sphere, "Nail", mid, new Vector3(0f, thick * 0.4f, second - 0.014f), new Vector3(thick * 0.66f, thick * 0.22f, thick * 0.8f), nail);
+            return mid;
         }
 
         static void Rot(GameObject g) => g.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);   // primitives stand on y; lay them along z
@@ -117,7 +134,9 @@ namespace Dinner
             for (int i = 0; i < _fingers.Count; i++)
             {
                 bool thumb = i == _fingers.Count - 1;
-                _fingers[i].localRotation = thumb ? Quaternion.Euler(0f, 40f - 30f * _grip, 0f) : Quaternion.Euler(70f * _grip + 8f, 0f, 0f);
+                // the fingers curl at the knuckle and again, more, at the second joint; the thumb swings in across them
+                _fingers[i].localRotation = thumb ? Quaternion.Euler(12f * _grip, 40f - 34f * _grip, 0f) : Quaternion.Euler(52f * _grip + 6f, 0f, 0f);
+                _tips[i].localRotation = thumb ? Quaternion.Euler(18f * _grip, -30f * _grip - 6f, 0f) : Quaternion.Euler(78f * _grip + 8f, 0f, 0f);
             }
         }
     }
