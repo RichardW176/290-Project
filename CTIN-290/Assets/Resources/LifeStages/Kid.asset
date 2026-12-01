@@ -18,6 +18,8 @@ MonoBehaviour:
   IntroLine: Mom says you're old enough to cook it yourself. She's staying close
     anyway.
   StartHour: 18
+  Month: October
+  Year: 1960
   Cutscene:
   - {fileID: 2800000, guid: d4bb1af6991c4a0ca468ca3ed33c2694, type: 3}
   PanelSeconds: 3.2

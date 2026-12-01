@@ -15,8 +15,10 @@ MonoBehaviour:
   Stage: 3
   Place: Apartment
   Age: 78
-  IntroLine: "Your hands know this by heart. They just don't hold still anymore."
+  IntroLine: Your hands know this by heart. They just don't hold still anymore.
   StartHour: 17
+  Month: December
+  Year: 2026
   Cutscene:
   - {fileID: 2800000, guid: b43dc5e05ea54099aa3858a1024cec09, type: 3}
   PanelSeconds: 3.2
@@ -26,6 +28,10 @@ MonoBehaviour:
   Sliced: 1
   Mom: 0
   ShownAtStart: H F S B E Bar Sides
+  WaitForPlayer: 0
+  SlowMotion: 1
+  OvercookFails: 0
+  OvercookAt: 1.25
   EyeHeight: 1.52
   HandSize: 0.97
   Skin: {r: 0.86, g: 0.74, b: 0.68, a: 1}
@@ -34,5 +40,5 @@ MonoBehaviour:
   AgeSpots: 1
   Tremor: 0.6
   Reaction: 0.45
-  EndHeading: "Some things your hands remember."
-  EndLine: "The apartment, age 78."
+  EndHeading: Some things your hands remember.
+  EndLine: The apartment, age 78.

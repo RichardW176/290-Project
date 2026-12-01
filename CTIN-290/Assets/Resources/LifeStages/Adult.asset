@@ -15,8 +15,10 @@ MonoBehaviour:
   Stage: 2
   Place: Dorm
   Age: 20
-  IntroLine: "Your own kitchen, sort of. Nobody to tell you when to flip it."
+  IntroLine: Your own kitchen, sort of. Nobody to tell you when to flip it.
   StartHour: 21
+  Month: March
+  Year: 1968
   Cutscene:
   - {fileID: 2800000, guid: 9a9cc2479ff74d66af451109f69686c7, type: 3}
   PanelSeconds: 3.2
@@ -26,6 +28,10 @@ MonoBehaviour:
   Sliced: 0
   Mom: 0
   ShownAtStart: H F S B E Bar Sides
+  WaitForPlayer: 0
+  SlowMotion: 1
+  OvercookFails: 0
+  OvercookAt: 1.25
   EyeHeight: 1.68
   HandSize: 1
   Skin: {r: 0.87, g: 0.68, b: 0.55, a: 1}
@@ -34,5 +40,5 @@ MonoBehaviour:
   AgeSpots: 0
   Tremor: 0
   Reaction: 0
-  EndHeading: "Dinner for one."
-  EndLine: "The dorm, age 20."
+  EndHeading: Dinner for one.
+  EndLine: The dorm, age 20.

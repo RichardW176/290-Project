@@ -23,6 +23,9 @@ namespace Dinner
         [Tooltip("Under the place name on the wide shot of the kitchen.")]
         [TextArea] public string IntroLine = "";
         public int StartHour = 19;
+        [Tooltip("On the kitchen's wall calendar (the first kitchen has one). Year 0: no calendar.")]
+        public string Month = "June";
+        public int Year;
 
         [Header("Storyboard cutscene, played before the level")]
         public Texture2D[] Cutscene = new Texture2D[0];
@@ -90,7 +93,7 @@ namespace Dinner
             switch (stage)
             {
                 case LifeStage.Child:
-                    p.Place = "Home"; p.Age = 6; p.StartHour = 18; p.ShowTitle = true;
+                    p.Place = "Home"; p.Age = 6; p.StartHour = 18; p.ShowTitle = true; p.Month = "June"; p.Year = 1954;
                     p.IntroLine = "Mom's making steak. You get to help.";
                     p.Steaks = 1; p.Mom = MomRole.Cooks; p.ShownAtStart = ""; p.WaitForPlayer = true; p.SlowMotion = 0.15f;
                     p.EyeHeight = 1.05f; p.HandSize = 0.6f;
@@ -99,7 +102,7 @@ namespace Dinner
                     p.EndLine = "Home, age 6. You'll remember the sound of that pan for a long time.";
                     break;
                 case LifeStage.Kid:
-                    p.Place = "Home"; p.Age = 12; p.StartHour = 18;
+                    p.Place = "Home"; p.Age = 12; p.StartHour = 18; p.Month = "October"; p.Year = 1960;
                     p.IntroLine = "Mom says you're old enough to cook it yourself. She's staying close anyway.";
                     p.Steaks = 2; p.Mom = MomRole.Guides; p.ShownAtStart = "H F E Bar Sides"; p.OvercookFails = true;
                     p.EyeHeight = 1.38f; p.HandSize = 0.78f;
@@ -108,7 +111,7 @@ namespace Dinner
                     p.EndLine = "Home, age 12.";
                     break;
                 case LifeStage.Adult:
-                    p.Place = "Dorm"; p.Age = 20; p.StartHour = 21;
+                    p.Place = "Dorm"; p.Age = 20; p.StartHour = 21; p.Month = "March"; p.Year = 1968;
                     p.IntroLine = "Your own kitchen, sort of. Nobody to tell you when to flip it.";
                     p.Steaks = 2; p.Fridge = true;
                     p.EyeHeight = 1.68f;
@@ -116,7 +119,7 @@ namespace Dinner
                     p.EndLine = "The dorm, age 20.";
                     break;
                 case LifeStage.Elder:
-                    p.Place = "Apartment"; p.Age = 78; p.StartHour = 17;
+                    p.Place = "Apartment"; p.Age = 78; p.StartHour = 17; p.Month = "December"; p.Year = 2026;
                     p.IntroLine = "Your hands know this by heart. They just don't hold still anymore.";
                     p.Steaks = 1;
                     p.EyeHeight = 1.52f; p.HandSize = 0.97f;

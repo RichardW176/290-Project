@@ -17,6 +17,8 @@ MonoBehaviour:
   Age: 6
   IntroLine: Mom's making steak. You get to help.
   StartHour: 18
+  Month: June
+  Year: 1954
   Cutscene:
   - {fileID: 2800000, guid: e3990cffd4dd40269a0632b9ae905272, type: 3}
   - {fileID: 2800000, guid: 2a4328f0d86c421f81e8a0b26005541e, type: 3}
@@ -29,6 +31,8 @@ MonoBehaviour:
   ShownAtStart: 
   WaitForPlayer: 1
   SlowMotion: 0.15
+  OvercookFails: 0
+  OvercookAt: 1.25
   EyeHeight: 1.05
   HandSize: 0.6
   Skin: {r: 0.93, g: 0.75, b: 0.63, a: 1}

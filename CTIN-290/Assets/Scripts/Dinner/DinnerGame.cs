@@ -28,6 +28,7 @@ namespace Dinner
         public string ChairMaterial = "Tauari wood.001";
         public string RoomMaterial = "Material.026";                                 // the cutaway room box
         [HideInInspector] public List<Vector3> ChairSeats = new List<Vector3>();   // filled by KitchenLayout, sorted by x
+        [HideInInspector] public Renderer FloorSlab, Backdrop;   // found by KitchenLayout: the kitchen's own floor, and the model's grey studio backdrop
         [HideInInspector] public Bounds RoomBounds;
         [HideInInspector] public Vector3 SpareBurner;                              // front-right burner: the spatula rests there
         [HideInInspector] public Color WallColor = new Color(0.8f, 0.68f, 0.58f);
@@ -98,6 +99,7 @@ namespace Dinner
         Transform _myPlate;                       // yours: every steak lands here when there are no friends
         Fridge _fridge;
         DayCycle _day;
+        House _house;   // the rest of the house round the first kitchen (walls, the clock, the calendar)
         CamPose _tablePose;
         CamPose? _sceneIntroPose;
         Mother _mom;
@@ -133,7 +135,8 @@ namespace Dinner
 #if UNITY_EDITOR
             AutoFillPack();
 #endif
-            if (!PrefabKitchen) BuildBackdrop();   // a prefab kitchen brings its own walls
+            if (!PrefabKitchen) BuildBackdrop();   // the first kitchen: the rest of the house, the walls on its open sides
+            else _house = House.Around(this);       // the dorm and the apartment: the floor and walls carry on round them
 
             // camera
             if (cam == null) cam = new GameObject("Main Camera", typeof(Camera), typeof(AudioListener)) { tag = "MainCamera" }.GetComponent<Camera>();
@@ -202,16 +205,7 @@ namespace Dinner
         /// with single-sided quads: invisible from the establishing shot outside, solid from the stove.
         void BuildBackdrop()
         {
-            if (RoomBounds.size.x < 0.5f) return;
-            var parent = new GameObject("Backdrop").transform;
-            var wall = Visuals.Opaque(WallColor, 0.15f);
-            var b = RoomBounds;
-            var back = Visuals.Primitive(PrimitiveType.Quad, "WallBack", parent, new Vector3(b.center.x, b.center.y, b.max.z - 0.01f), new Vector3(b.size.x, b.size.y, 1f), wall);
-            back.transform.rotation = Quaternion.identity;
-            var side = Visuals.Primitive(PrimitiveType.Quad, "WallSide", parent, new Vector3(b.min.x + 0.01f, b.center.y, b.center.z), new Vector3(b.size.z, b.size.y, 1f), wall);
-            side.transform.rotation = Quaternion.Euler(0f, -90f, 0f);
-            var ceiling = Visuals.Primitive(PrimitiveType.Quad, "Ceiling", parent, new Vector3(b.center.x, b.max.y - 0.01f, b.center.z), new Vector3(b.size.x, b.size.z, 1f), Visuals.Opaque(Color.Lerp(WallColor, Color.white, 0.5f), 0.1f));
-            ceiling.transform.rotation = Quaternion.Euler(-90f, 0f, 0f);
+            _house = House.Build(this, Profile.Month, Profile.Year, Profile.Age);
         }
 
         /// A plain white chair in the style of the kitchen's own, under a friend who didn't get one.
@@ -913,6 +907,7 @@ namespace Dinner
             _clockMinutes += rate * Time.deltaTime;
             _hud.SetClock(ClockString(), "Age " + Profile.Age);
             _day.Update(HourOfDay, Time.deltaTime, Current == Phase.Ending);
+            if (_house != null) _house.Tick(_cam.transform.position, HourOfDay);
             // your own hands belong to the shots through your eyes; in the wide shots they'd float in the air
             bool throughYourEyes = _cam.Target == Attention.Pan || _cam.Target == Attention.Friends;
             foreach (var h in _firstPerson) if (h != null && h.activeSelf != throughYourEyes) h.SetActive(throughYourEyes);
@@ -1148,7 +1143,8 @@ namespace Dinner
             foreach (var r in renderers)
             {
                 var b = r.bounds;
-                if (r.enabled && b.size.x > 3f && b.size.z > 3f && b.size.y < 0.5f && b.max.y < 1f) floorTop = Mathf.Max(floorTop, b.max.y);
+                if (r.enabled && b.size.x > 3f && b.size.z > 3f && b.size.y < 0.5f && b.max.y < 1f && b.max.y > floorTop) { floorTop = b.max.y; g.FloorSlab = r; }
+                if (b.size.x > 8f && b.size.z > 8f && b.size.y > 4f) g.Backdrop = r;   // the model's studio backdrop, far bigger than the room
             }
             if (floorTop > float.MinValue) g.FloorY = floorTop;
             foreach (var r in renderers)
