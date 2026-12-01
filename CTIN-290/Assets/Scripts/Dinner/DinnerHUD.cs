@@ -218,20 +218,23 @@ namespace Dinner
             _stove = g.gameObject.AddComponent<CanvasGroup>();
 
             // Serve, top left: a notebook card with a blue band, its E key on the corner; the card's a button
-            var serve = At("Serve", g, new Vector2(0f, 1f), new Vector2(24f, -20f), new Vector2(350f, 196f));
+            // (smaller than on the art sheet, and it grows from its middle: at full size, pulsing from its top-left
+            // corner, it ran down over the side cards under it)
+            var serveSize = new Vector2(300f, 160f);
+            var serve = Node("Serve", g, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0.5f, 0.5f), new Vector2(24f + serveSize.x * 0.5f, -20f - serveSize.y * 0.5f), serveSize);
             _serveRect = serve;
             AddPart("E", serve);
             var serveImg = serve.gameObject.AddComponent<Image>();
-            serveImg.sprite = UIArt.Card(serve.sizeDelta, UIArt.Blue, 44f, 0f, 3);
+            serveImg.sprite = UIArt.Card(serve.sizeDelta, UIArt.Blue, 38f, 0f, 3);
             serveImg.raycastTarget = true;
             var button = serve.gameObject.AddComponent<Button>();
             button.targetGraphic = serveImg;
             var cb = button.colors; cb.highlightedColor = new Color(1f, 0.96f, 0.9f); cb.pressedColor = new Color(0.88f, 0.84f, 0.78f); cb.selectedColor = Color.white; button.colors = cb;
             button.onClick.AddListener(() => OnServe?.Invoke());
-            Lettered(Label(Node("Word", serve, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(-20f, 28f), new Vector2(-40f, 0f)), "Serve", 112f, UIArt.Letter, TextAlignmentOptions.Center, true), 0.3f);
-            var e = At("Key E", serve, new Vector2(1f, 0f), new Vector2(16f, -16f), new Vector2(80f, 80f));
-            Panel(e, UIArt.Red, 18f);
-            Lettered(Label(Node("Letter", e, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(0f, -2f), Vector2.zero), "E", 68f, UIArt.Letter, TextAlignmentOptions.Center, true), 0.3f);
+            Lettered(Label(Node("Word", serve, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(-16f, 22f), new Vector2(-36f, 0f)), "Serve", 94f, UIArt.Letter, TextAlignmentOptions.Center, true), 0.3f);
+            var e = At("Key E", serve, new Vector2(1f, 0f), new Vector2(12f, -8f), new Vector2(64f, 64f));   // on the corner, clear of the cards below
+            Panel(e, UIArt.Red, 15f);
+            Lettered(Label(Node("Letter", e, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(0f, -2f), Vector2.zero), "E", 54f, UIArt.Letter, TextAlignmentOptions.Center, true), 0.3f);
 
             // the Heat gauge, top centre: the orange fill creeps up toward the red block (when to serve); the pan
             // hangs under the bar where it reads, its thermometer the needle, its flame as high as the burner's set
@@ -332,7 +335,7 @@ namespace Dinner
         SideCard BuildSide(Transform parent, string title, Vector2 pos, int seed)
         {
             var c = new SideCard();
-            var card = At(title, parent, Vector2.zero, pos, SideSize);
+            var card = Node(title, parent, Vector2.zero, Vector2.zero, new Vector2(0.5f, 0.5f), pos + SideSize * 0.5f, SideSize);   // pops from its middle
             AddPart("Sides", card);
             // under the paper: an orange glow round it while this face is down in the pan
             c.Hot = Panel(Node("Hot", card, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(0f, -SideGap * 0.5f), new Vector2(20f, 20f - SideGap)), new Color(UIArt.Orange.r, UIArt.Orange.g, UIArt.Orange.b, 0f), 32f);
@@ -795,10 +798,13 @@ namespace Dinner
                 var p = kv.Value;
                 float age = Time.time - p.ShownAt;
                 float alpha = p.Shown ? Mathf.Clamp01(age / 0.3f) : 0f;
-                float pop = p.Shown && age < 0.5f ? 1f + 0.35f * (1f - Mathf.SmoothStep(0f, 1f, age / 0.5f)) : 1f;
+                // a key cap pops in big and pulses hard; the big pieces (Serve, the side cards, the gauge) a third as
+                // much, or they jump across their neighbours
+                float punch = kv.Key.Length == 1 && kv.Key != "E" ? 1f : 0.35f;
+                float pop = p.Shown && age < 0.5f ? 1f + 0.35f * punch * (1f - Mathf.SmoothStep(0f, 1f, age / 0.5f)) : 1f;
                 bool lit = atPan && kv.Key == _highlight;
                 if (!_highlightScale.TryGetValue(kv.Key, out float hs)) hs = 1f;
-                hs = Mathf.Lerp(hs, lit ? pulse : 1f, 1f - Mathf.Exp(-dt * 16f));
+                hs = Mathf.Lerp(hs, lit ? 1f + (pulse - 1f) * punch : 1f, 1f - Mathf.Exp(-dt * 16f));
                 _highlightScale[kv.Key] = hs;
                 foreach (var cg in p.Groups) { cg.alpha = alpha; cg.interactable = cg.blocksRaycasts = p.Shown; }
                 foreach (var r in p.Rects) r.localScale = Vector3.one * (hs * pop);
@@ -920,7 +926,7 @@ namespace Dinner
                 c.Glow.color = new Color(UIKit.Heat.r, UIKit.Heat.g, UIKit.Heat.b, Mathf.MoveTowards(c.Glow.color.a, glow, dt * 4f));
                 float grow = !watch ? 1f : _crustFull ? 1.1f + 0.05f * Mathf.Sin(t * 7f) : 1.05f;
                 c.CrustRow.localScale = Vector3.Lerp(c.CrustRow.localScale, Vector3.one * grow, 1f - Mathf.Exp(-dt * 12f));
-                if (watch) tipX = 24f + (c.Card.anchoredPosition.x + c.Card.rect.width * 0.5f) * Tuning.SideCardScale;
+                if (watch) tipX = 24f + c.Card.anchoredPosition.x * Tuning.SideCardScale;   // the card's middle
             }
             _crustTipGroup.alpha = Mathf.MoveTowards(_crustTipGroup.alpha, _watchCrust && _parts["Sides"].Shown ? 1f : 0f, dt * 4f);
             if (_watchCrust)

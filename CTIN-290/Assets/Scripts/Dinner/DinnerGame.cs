@@ -42,6 +42,10 @@ namespace Dinner
         public string NextLevel = "Level2";            // scene loaded with N on the ending card; ignored if it isn't in Build Settings
         public bool UseSceneCameraForIntro;            // the establishing shot (shot 3) is wherever Main Camera sits in the scene
 
+        [Header("Wide shot of a prefab kitchen, from inside: how far in from its corner, and how wide")]
+        public Vector3 InsideShotInset = new Vector3(0.9f, 2.9f, 1.5f);
+        public float InsideShotFov = 62f;
+
         [Header("End shot: a close-up of the stove behind the end screen")]
         public Transform EndShot;                                       // optional: an empty in the scene, framed by hand (a Camera on it gives the field of view)
         public Vector3 EndShotFrom = new Vector3(0.95f, 0.5f, 1.2f);    // otherwise: where the camera is, from the pan's centre...
@@ -139,7 +143,7 @@ namespace Dinner
             AutoFillPack();
 #endif
             if (!PrefabKitchen) BuildBackdrop();   // the first kitchen: the rest of the house, the walls on its open sides
-            else _house = House.Around(this);       // the dorm and the apartment: the floor and walls carry on round them
+            else _house = House.Around(this, Profile.Month, Profile.Year);   // the dorm and the apartment: closed in, with the floor and walls carrying on round them
 
             // camera
             if (cam == null) cam = new GameObject("Main Camera", typeof(Camera), typeof(AudioListener)) { tag = "MainCamera" }.GetComponent<Camera>();
@@ -669,6 +673,9 @@ namespace Dinner
             _cam.FriendsPose = Pose(standing, friendsFocus, 60f);
             var intro = new Vector3(TableCenter.x - 3.7f, FloorY + 3.4f, TableCenter.z + 3.2f);
             _cam.IntroPose = _sceneIntroPose ?? Pose(intro, (TableCenter + PanCenter) * 0.5f + Vector3.up * 0.2f, 34f);
+            // a prefab kitchen is a closed room now: its wide shot is from inside (a scene camera placed outside it
+            // looked in over the walls, at the outside of the room)
+            if (PrefabKitchen && !InRoom(_cam.IntroPose.Position)) _cam.IntroPose = InsidePose();
             // behind the two friends on the far side, between their shoulders, looking across the table (shot 2)
             // (a prefab kitchen's big round table needs the camera further back to get the friends in)
             float back = Mathf.Min(TableCenter.z + TableSize.z * 0.5f + (PrefabKitchen ? 1.1f : 0.42f), RoomBounds.size.x > 0.5f ? RoomBounds.max.z - 0.08f : 99f);
@@ -693,6 +700,17 @@ namespace Dinner
         {
             var at = PanCenter + new Vector3(0.7f, 0.3f, 0.27f);
             return Pose(at, PanCenter + new Vector3(0f, -0.04f, -0.02f), 34f);
+        }
+
+        bool InRoom(Vector3 p) => p.x > RoomBounds.min.x && p.x < RoomBounds.max.x && p.z > RoomBounds.min.z && p.z < RoomBounds.max.z && p.y < RoomBounds.max.y;
+
+        /// The whole of a prefab kitchen from inside: high in the corner by its fourth wall, looking across the room
+        /// to the far corner (the stove wall on the left, the window ahead).
+        CamPose InsidePose()
+        {
+            var b = RoomBounds;
+            var from = new Vector3(b.max.x - InsideShotInset.x, b.min.y + InsideShotInset.y, b.max.z - InsideShotInset.z);
+            return Pose(from, new Vector3(b.center.x - 1.2f, b.min.y + 1.0f, b.center.z - 1.0f), InsideShotFov);
         }
 
         /// Behind the end screen: the scene's EndShot if it has one, else the close-up set by EndShotFrom/At/Fov.
@@ -850,10 +868,13 @@ namespace Dinner
             }
         }
 
-        /// What Mom says when the plate comes out.
-        static string MomVerdict(SteakReport r)
+        /// What Mom says when the plate comes out: about your steak, or, in the level where she cooked it and you
+        /// helped, about that.
+        string MomVerdict(SteakReport r)
         {
             if (r.Burnt) return "Well. We'll open a window.";
+            if (Profile.Mom == MomRole.Cooks)
+                return r.Score >= 85 ? "That's how it's done. I couldn't have managed without my helper." : "Not my best. We'll do better next time, you and me.";
             if (r.Score >= 85) return "Look at that. Better than mine.";
             if (r.Score >= 65) return "That's a good steak. Really.";
             return "Next time it'll be even better.";

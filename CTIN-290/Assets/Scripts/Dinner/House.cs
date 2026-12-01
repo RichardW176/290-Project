@@ -15,6 +15,14 @@ namespace Dinner
     {
         GameObject _inside;
         Transform _hourHand, _minuteHand;
+
+        /// Where the things that tell the time are, and the way their wall faces (into the room): for a shot of them.
+        public Vector3 CalendarPoint { get; private set; }
+        public Vector3 ClockPoint { get; private set; }
+        public Vector3 DoorMarksPoint { get; private set; }
+        public Vector3 WallFacing { get; private set; }
+        public bool HasCalendar { get; private set; }
+        public bool HasDoorMarks { get; private set; }
         Bounds _room;
 
         class Look
@@ -88,6 +96,12 @@ namespace Dinner
             Door(side, w * 0.7f, s, look, age, g.TextFont);
             if (year > 0) Calendar(side, new Vector2(w * 0.4f, 1.3f * s), s, look, month, year, g.DisplayFont);
             h.Clock(side, new Vector2(w * 0.4f, 1.9f * s), s, look);
+            h.WallFacing = Vector3.right;
+            h.HasCalendar = year > 0;
+            h.CalendarPoint = side.TransformPoint(new Vector3(w * 0.4f, 1.3f * s, 0f));
+            h.ClockPoint = side.TransformPoint(new Vector3(w * 0.4f, 1.9f * s, 0f));
+            h.HasDoorMarks = age >= 2;
+            h.DoorMarksPoint = side.TransformPoint(new Vector3(w * 0.7f + (0.43f + 0.09f) * s, 1.15f * s, 0f));   // the right-hand frame, at a child's height
             Picture(side, new Vector2(w * 0.9f, 1.6f * s), new Vector2(0.34f, 0.44f) * s, s, look);
             // behind you
             var back = Wall(inside, "WallBehind", new Vector3(b.min.x, floor, b.max.z - 0.01f), Vector3.back, b.size.x, height, below, look, s);
@@ -102,7 +116,7 @@ namespace Dinner
         /// under a blank backdrop. The plinth goes; the kitchen's own floor tiles carry on in every direction the wide
         /// shot looks, walls run on from the two far corners (other rooms), and the rest of the building falls away
         /// into the dark (distance fog, well beyond the room, in the colour of the hour).
-        public static House Around(DinnerGame g)
+        public static House Around(DinnerGame g, string month, int year)
         {
             var b = g.RoomBounds;
             if (b.size.x < 0.5f || g.KitchenRoot == null) return null;
@@ -143,6 +157,24 @@ namespace Dinner
             Run("WallOnRight", new Vector3(b.min.x + t * 0.5f, y, b.max.z + run * 0.5f), new Vector3(t, tall, run));
             Run("WallBackLeft", new Vector3(b.min.x - run * 0.5f, y, b.min.z + t * 0.5f), new Vector3(run, tall, t));
             Run("WallBackRight", new Vector3(b.min.x - run * 0.5f, y, b.max.z - t * 0.5f), new Vector3(run, tall, t));
+
+            // --- inside: the open side closed with a wall (a clock and the calendar on it, pictures), and a ceiling.
+            // Only while the camera's in the room, like the first kitchen's.
+            h._inside = new GameObject("Inside");
+            h._inside.transform.SetParent(h.transform, false);
+            float s = g.WorldScale, w = b.size.z;
+            var look = new Look(new Color(0.9f, 0.9f, 0.86f));
+            var east = Wall(h._inside.transform, "WallFourth", new Vector3(b.max.x - 0.01f, b.min.y, b.max.z), Vector3.left, w, tall, 0f, look, s);
+            if (year > 0) Calendar(east, new Vector2(w * 0.3f, 1.45f * s), s, look, month, year, g.DisplayFont);
+            h.Clock(east, new Vector2(w * 0.3f, 2.02f * s), s, look);
+            Picture(east, new Vector2(w * 0.12f, 1.6f * s), new Vector2(0.4f, 0.5f) * s, s, look);
+            Picture(east, new Vector2(w * 0.46f, 1.65f * s), new Vector2(0.55f, 0.4f) * s, s, look);
+            h.WallFacing = Vector3.left;
+            h.HasCalendar = year > 0;
+            h.CalendarPoint = east.TransformPoint(new Vector3(w * 0.3f, 1.45f * s, 0f));
+            h.ClockPoint = east.TransformPoint(new Vector3(w * 0.3f, 2.02f * s, 0f));
+            var ceiling = Visuals.Primitive(PrimitiveType.Quad, "Ceiling", h._inside.transform, new Vector3(b.center.x, b.max.y - 0.01f, b.center.z), new Vector3(b.size.x, b.size.z, 1f), Visuals.Opaque(new Color(0.95f, 0.95f, 0.92f), 0.1f));
+            ceiling.transform.rotation = Quaternion.Euler(-90f, 0f, 0f);
             return h;
         }
 
