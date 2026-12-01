@@ -63,6 +63,10 @@ namespace Dinner
 
         [Header("Props — filled from Assets/Models in the Editor when left empty")]
         public PropSet Pack = new PropSet();
+
+        [Header("Stove effects (filled from Assets/VFX in the Editor)")]
+        public GameObject StoveFlame;    // its smoke puffs become the steam off the pan in kitchens without a flame of their own
+        public GameObject StoveBurning;  // black smoke while something burns, put at the pan in kitchens without their own
         public Vector3 CounterSpot = new Vector3(0.75f, 1.60f, -0.80f);    // cutting-board cluster on the counter
         public Vector3 CounterSpot2 = new Vector3(0.18f, 1.60f, -1.70f);   // milk and eggs back by the wall
 
@@ -147,7 +151,7 @@ namespace Dinner
             _steak.Build(PanCenter, new Vector3(0.35f, 0f, 1f), WorldScale * 0.95f, Pack.Pan, Pack.Steak, Pack.Spatula);
             _steak.OnPop += OnPop;
             _steak.OnSmokeStarted += OnSmoke;
-            StoveVfx.Attach(_steak);
+            StoveVfx.Attach(_steak, PanCenter, StoveFlame, StoveBurning);
             // who's at the stove: Mom cooking (you're small, beside her), or you, with your hands at your age
             if (Profile.Mom == MomRole.Cooks) { BuildMomCooking(); _cam.PanPose = ChildPose(); }
             else
@@ -244,6 +248,8 @@ namespace Dinner
             if (Pack.CuttingBoard == null) Pack.CuttingBoard = L(low + "CuttingBoard.prefab");
             if (Pack.KitchenKnife == null) Pack.KitchenKnife = L(low + "KitchenKnife.prefab");
             if (Pack.Milk == null) Pack.Milk = L(low + "MilkCarton.prefab");
+            if (StoveFlame == null) StoveFlame = L("Assets/VFX/TorchYellow.prefab");
+            if (StoveBurning == null) StoveBurning = L("Assets/VFX/SmokestackDark.prefab");
         }
 #endif
 

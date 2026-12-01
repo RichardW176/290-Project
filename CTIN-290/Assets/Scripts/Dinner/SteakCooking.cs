@@ -179,6 +179,8 @@ namespace Dinner
             _grease = Visuals.Particles("Grease", transform, new Vector3(0, particleY, 0), new Color(1f, 0.92f, 0.6f, 0.9f), 0.015f, 1.4f, 0.5f, 0.08f, 0f);
             var gshape = _grease.shape; gshape.angle = 40f;
             var gmain = _grease.main; gmain.gravityModifier = 1.2f;
+            _steam.gameObject.SetActive(_ownParticles);
+            _smoke.gameObject.SetActive(_ownParticles);
 
             _sizzle = gameObject.AddComponent<AudioSource>();
             _sizzle.clip = ProceduralAudio.Sizzle();
@@ -210,6 +212,16 @@ namespace Dinner
             _grease.Emit(12);
             _oneShot.PlayOneShot(_popClip, 0.6f);
         }
+
+        /// The plain steam and smoke made here, off where the kitchen has the stove effects (StoveVfx) — their look
+        /// is the one meant. The grease that spits on a flip or the butter stays either way.
+        public void UseOwnParticles(bool on)
+        {
+            _ownParticles = on;
+            if (_steam != null) _steam.gameObject.SetActive(on);
+            if (_smoke != null) _smoke.gameObject.SetActive(on);
+        }
+        bool _ownParticles = true;
 
         /// The title screen's steaks: nicely browned both sides, and while this is on they sizzle (sound, steam,
         /// spitting) without cooking, so they never burn however long the menu sits there.

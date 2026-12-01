@@ -113,6 +113,8 @@ namespace Dinner
                                                float size, float speed, float life, float radius, float rate)
         {
             var go = Empty(name, parent, localPos);
+            // a cone emits along its own forward axis: turn that straight up (left alone, steam drifted sideways)
+            go.transform.rotation = Quaternion.LookRotation(Vector3.up, Vector3.forward);
             var ps = go.AddComponent<ParticleSystem>();
             var main = ps.main;
             main.startLifetime = life;
