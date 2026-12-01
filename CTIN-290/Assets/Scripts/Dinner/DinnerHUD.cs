@@ -371,7 +371,8 @@ namespace Dinner
         void BuildEnd(Transform root)
         {
             var end = Node("End", root, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
-            Panel(end, new Color(0.13f, 0.1f, 0.08f, 0.94f), 0f);
+            Panel(end, new Color(0.13f, 0.1f, 0.08f, 0.74f), 0f);   // the close-up of the stove shows through
+            SoftEdges(end, "Edges").color = new Color(0.05f, 0.04f, 0.03f, 0.6f);
             _endGroup = end.gameObject.AddComponent<CanvasGroup>();
             _endText = Label(Node("Text", end, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-300f, -160f)), "", 30f, Cream, TextAlignmentOptions.Center);
             _endText.textWrappingMode = TextWrappingModes.Normal;

@@ -40,6 +40,12 @@ namespace Dinner
         public LifeStage Stage = LifeStage.Child;
         public string NextLevel = "Level2";            // scene loaded with N on the ending card; ignored if it isn't in Build Settings
         public bool UseSceneCameraForIntro;            // the establishing shot (shot 3) is wherever Main Camera sits in the scene
+
+        [Header("End shot: a close-up of the stove behind the end screen")]
+        public Transform EndShot;                                       // optional: an empty in the scene, framed by hand (a Camera on it gives the field of view)
+        public Vector3 EndShotFrom = new Vector3(0.95f, 0.5f, 1.2f);    // otherwise: where the camera is, from the pan's centre...
+        public Vector3 EndShotAt = new Vector3(-0.15f, 0.05f, -0.05f);  // ... what it looks at, from the pan's centre...
+        public float EndShotFov = 38f;                                  // ... and how wide
         [Tooltip("The old dinner party: friends at the table talking, Space to turn and listen, Q to ask. Off since the life-stages version.")]
         public bool Dialogue;
         [NonSerialized] public bool PrefabKitchen;     // set by KitchenLayout: a kitchen assembled from named prefabs (Oven, Table_1, ...)
@@ -686,6 +692,18 @@ namespace Dinner
             return Pose(at, PanCenter + new Vector3(0f, 0.1f, -0.03f), 32f);
         }
 
+        /// Behind the end screen: the scene's EndShot if it has one, else the close-up set by EndShotFrom/At/Fov.
+        /// (It used to pull back out to the opening wide shot: the whole map.)
+        CamPose EndPose()
+        {
+            if (EndShot != null)
+            {
+                var c = EndShot.GetComponent<Camera>();
+                return new CamPose(EndShot.position, EndShot.eulerAngles, c != null ? c.fieldOfView : EndShotFov);
+            }
+            return Pose(PanCenter + EndShotFrom, PanCenter + EndShotAt, EndShotFov);
+        }
+
         /// Mom (Level 1) in or out of the picture: her body, and the hand she keeps on the spatula.
         void ShowCook(bool on)
         {
@@ -809,7 +827,7 @@ namespace Dinner
                 yield return new WaitForSeconds(2f);
                 foreach (var f in _friends) f.gameObject.SetActive(false);
             }
-            _cam.Set(Attention.Intro, instant: true);   // and back out: the house from the street, lights low
+            _cam.Cut(EndPose());   // a close-up of the stove, the pan empty, the lights going down
             yield return new WaitForSeconds(2f);
             int sum = 0;
             foreach (var r in Reports) sum += r.Score;
