@@ -38,7 +38,8 @@ namespace Dinner
         TextMeshProUGUI _crustTipText;
         CanvasGroup _crustTipGroup;
 
-        TextMeshProUGUI _clock, _day, _round, _doneWord, _cue, _cardTitle, _cardSub, _speaker, _subtitle, _endText, _butterLabel;
+        TextMeshProUGUI _clock, _day, _round, _doneWord, _cue, _cardTitle, _cardSub, _speaker, _subtitle, _endText, _butterLabel, _continue;
+        bool _continueOn;
         CanvasGroup _chrome, _stove, _space, _askRow, _card, _subtitleGroup, _endGroup, _title, _settings;
         RectTransform _roundRect, _cardRect, _doneFill, _gaugeIcon, _flame, _friendsIcon, _panIcon;
         RectTransform _subtitleBox, _speakerTag;
@@ -365,6 +366,9 @@ namespace Dinner
             _subtitle = Label(Node("Line", _subtitleBox, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(0f, -8f), new Vector2(-140f, -70f)), "", 44f, UIArt.Writing, TextAlignmentOptions.Center, false, FontStyles.Bold);
             _subtitle.enableAutoSizing = true; _subtitle.fontSizeMin = 28f; _subtitle.fontSizeMax = 44f;
             _subtitle.textWrappingMode = TextWrappingModes.Normal;
+            // the tutorial's lines wait for you: this, softly pulsing, in the box's corner
+            _continue = Label(Node("Continue", _subtitleBox, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-24f, 6f), new Vector2(320f, 30f)), "click to continue ›", 22f, UIArt.Writing, TextAlignmentOptions.BottomRight, false, FontStyles.Bold);
+            _continue.alpha = 0f;
             _subtitleGroup.alpha = 0f;
         }
 
@@ -566,6 +570,9 @@ namespace Dinner
 
         public void ClearSubtitle() { _subtitleGroup.alpha = 0f; }
 
+        /// The line on screen waits for a click (the tutorial): say so in the dialogue box's corner.
+        public void ShowContinue(bool on) { _continueOn = on; }
+
         /// A cue from the pan while you're facing the other way.
         public void PanCue(string cue, float seconds = 1.6f) { _cue.text = cue; _cueUntil = Time.time + seconds; }
 
@@ -736,6 +743,7 @@ namespace Dinner
             _askRow.alpha = Mathf.MoveTowards(_askRow.alpha, _cooking && !_facingPan && _askable ? 1f : 0f, dt * 5f);
             var box = atPan ? CompactBox : WideBox;
             _subtitleBox.sizeDelta = Vector2.Lerp(_subtitleBox.sizeDelta, box, 1f - Mathf.Exp(-dt * 10f));
+            _continue.alpha = _continueOn ? 0.5f + 0.4f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 3f)) : 0f;
             _friendsIcon.gameObject.SetActive(_facingPan);
             _panIcon.gameObject.SetActive(!_facingPan);
             // the round sits where Serve is until there's a Serve card to make room for

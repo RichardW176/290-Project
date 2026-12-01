@@ -15,7 +15,7 @@ MonoBehaviour:
   Stage: 0
   Place: Home
   Age: 6
-  IntroLine: "Mom's making steak. You get to help."
+  IntroLine: Mom's making steak. You get to help.
   StartHour: 18
   Cutscene:
   - {fileID: 2800000, guid: e3990cffd4dd40269a0632b9ae905272, type: 3}
@@ -26,7 +26,8 @@ MonoBehaviour:
   Fridge: 0
   Sliced: 0
   Mom: 1
-  ShownAtStart: ""
+  ShownAtStart: 
+  WaitForPlayer: 1
   EyeHeight: 1.05
   HandSize: 0.6
   Skin: {r: 0.93, g: 0.75, b: 0.63, a: 1}
@@ -35,5 +36,5 @@ MonoBehaviour:
   AgeSpots: 0
   Tremor: 0
   Reaction: 0
-  EndHeading: "You carried the plate yourself."
-  EndLine: "Home, age 6. You'll remember the sound of that pan for a long time."
+  EndHeading: You carried the plate yourself.
+  EndLine: Home, age 6. You'll remember the sound of that pan for a long time.

@@ -187,7 +187,7 @@ namespace Dinner
             if (Profile.Mom != MomRole.None)
             {
                 _coach = gameObject.AddComponent<Coach>();
-                _coach.Setup(_hud, _steak, _mom);
+                _coach.Setup(_hud, _steak, _mom, Profile);
                 if (_mom != null && _momPointer != null) _coach.SetPointer(_momPointer, _momRestHand, _momPointerSide, () => PanCenter + new Vector3(0.02f, 0.15f, -0.04f) * WorldScale);
             }
 

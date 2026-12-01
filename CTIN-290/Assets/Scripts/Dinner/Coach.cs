@@ -6,8 +6,9 @@ namespace Dinner
 {
     /// Mom's side of the stove.
     /// Level 1 (MomRole.Cooks), the tutorial: you watch her cook. She asks for one key at a time (heat, flip,
-    /// serve) and waits for it, doing it herself if you take too long; the salting and the butter are hers,
-    /// so you see the moves you'll learn next time.
+    /// serve) and waits for it. With the Life Stage's WaitForPlayer on (Level 1's is), nothing moves on by itself:
+    /// she waits as long as it takes, and her lines wait for a click; without it, she does it herself if you take
+    /// too long. The salting and the butter are hers, so you see the moves you'll learn next time.
     /// Level 2 (MomRole.Guides): you cook. She points at whatever's next, mostly the seasoning and basting.
     public class Coach : MonoBehaviour
     {
@@ -23,15 +24,27 @@ namespace Dinner
         bool _tips;
         string _tip = "";
         float _tipSince, _point;
-        bool _pressed;
+        bool _pressed, _advance;
+        LifeStageProfile _profile;
 
         /// The key the tutorial is waiting for ("" while you only watch).
         public string Expected { get; private set; } = "";
 
-        public void Setup(DinnerHUD hud, SteakCooking steak, Mother mom)
+        public void Setup(DinnerHUD hud, SteakCooking steak, Mother mom, LifeStageProfile profile = null)
         {
-            _hud = hud; _steak = steak; _mom = mom;
+            _hud = hud; _steak = steak; _mom = mom; _profile = profile;
         }
+
+        /// The level's tutorial waits for you at every step (Life Stage: WaitForPlayer): her lines for a click, her
+        /// asks for the key. Off, it runs on timers and she does what you don't.
+        bool WaitsForPlayer => _profile != null && _profile.WaitForPlayer;
+
+        /// Move Mom's line on, as a click or Space / Enter does.
+        public void Advance() { _advance = true; }
+
+        /// While the tutorial waits on you, the steak waits too (it sizzles but doesn't cook): nothing moves on by
+        /// itself, the steak included. It cooks through the steps that are about cooking (the crust filling, the bar).
+        void Holding(bool on) { if (WaitsForPlayer && _steak != null) _steak.Hold = on; }
 
         /// Level 2: the hand that points (one of Mom's, on arm `side`), the hand it replaces at her side, and where
         /// it hovers over the pan.
@@ -46,7 +59,7 @@ namespace Dinner
             if (_mom != null) _mom.Talk(talkSeconds);
         }
 
-        public void Hush() { _hud.ClearSubtitle(); _hud.HighlightKey(""); Expected = ""; }
+        public void Hush() { _hud.ClearSubtitle(); _hud.HighlightKey(""); _hud.ShowContinue(false); Expected = ""; }
 
         // ------------------------------------------------------------------ Level 1: she cooks
 
@@ -77,29 +90,68 @@ namespace Dinner
             if (_mom != null) _mom.LookAhead();
         }
 
+        /// Mom says a line (and does `act`, her part, as she says it); it stays until you move it on, or for `seconds`
+        /// when the tutorial doesn't wait.
         IEnumerator Line(string line, float seconds, Action act = null)
         {
             Say(line, seconds * 0.8f);
             act?.Invoke();
-            yield return new WaitForSeconds(seconds);
+            if (WaitsForPlayer) yield return ClickToContinue();
+            else yield return new WaitForSeconds(seconds);
         }
 
+        /// Until a click, Space or Enter (or Advance): the dialogue box says so.
+        IEnumerator ClickToContinue()
+        {
+            _advance = false;
+            _hud.ShowContinue(true);
+            Holding(true);
+            yield return null;   // not the press that brought this line up
+            while (!_advance)
+            {
+                if (!DinnerHUD.Paused)
+                {
+                    var kb = UnityEngine.InputSystem.Keyboard.current;
+                    var mouse = UnityEngine.InputSystem.Mouse.current;
+                    if ((kb != null && (kb.spaceKey.wasPressedThisFrame || kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame))
+                        || (mouse != null && mouse.leftButton.wasPressedThisFrame)) break;
+                }
+                yield return null;
+            }
+            _advance = false;
+            _hud.ShowContinue(false);
+            Holding(false);
+        }
+
+        /// Says `line` and waits for `until`: as long as it takes when the tutorial waits, else at most `max` seconds.
         IEnumerator Wait(string line, Func<bool> until, float max)
         {
             Say(line, 2f);
-            for (float t = 0f; t < max && !until(); t += Time.deltaTime) yield return null;
+            for (float t = 0f; (WaitsForPlayer || t < max) && !until(); t += Time.deltaTime) yield return null;
         }
 
-        /// Ask for a key and wait; after `patience` seconds she does it herself.
+        /// Ask for a key and wait. When the tutorial waits she asks again every so often and never does it herself;
+        /// otherwise, after `patience` seconds she does.
         IEnumerator Ask(string key, string line, float patience, Action momDoesIt, string momDidIt)
         {
             Expected = key; _pressed = false;
             Say(line + Press(key), 1.6f);
             _hud.Reveal(key);   // the key's first appearance on screen is when she asks for it
             _hud.HighlightKey(key);
-            for (float t = 0f; t < patience && !_pressed; t += Time.deltaTime) yield return null;
+            Holding(true);
+            float since = 0f;
+            for (float t = 0f; !_pressed && (WaitsForPlayer || t < patience); t += Time.deltaTime)
+            {
+                if (WaitsForPlayer && !DinnerHUD.Paused)
+                {
+                    since += Time.unscaledDeltaTime;
+                    if (since > 7f) { since = 0f; Say("Go on, press " + key + "!" + Press(key), 1.2f); _hud.Flash(0.08f); }
+                }
+                yield return null;
+            }
             Expected = "";
             _hud.HighlightKey("");
+            Holding(false);
             if (_pressed) { Say(Praise(), 0.8f); yield return new WaitForSeconds(1.2f); yield break; }
             momDoesIt();
             Say(momDidIt, 1.6f);
@@ -116,6 +168,7 @@ namespace Dinner
             _hud.CrustFull(true);
             _hud.Flash(0.12f);
             Say("It's full! Flip them!" + Press("F"), 1.6f);
+            Holding(true);   // a perfect crust, held there until you flip
             float since = 0f;
             while (!_pressed)
             {
@@ -128,6 +181,7 @@ namespace Dinner
             }
             Expected = "";
             _hud.HighlightKey("");
+            Holding(false);
             _hud.WatchCrust(false);   // straight away: lit on the other side now, it would read as "flip again"
             while (Time.timeScale < 1f)
             {

@@ -227,6 +227,10 @@ namespace Dinner
         /// spitting) without cooking, so they never burn however long the menu sits there.
         public bool Showcase { get; private set; }
 
+        /// The tutorial is waiting for you (a line to click on, a key to press): the steaks sizzle on but don't cook,
+        /// so however long you take, nothing moves on without you.
+        public bool Hold { get; set; }
+
         public void SetShowcase(bool on)
         {
             Showcase = on;
@@ -378,7 +382,7 @@ namespace Dinner
         {
             float dt = Time.deltaTime;
             bool cooking = HeatOn && !Served && _steaks.Length > 0;   // sizzling: the sound, steam and spitting
-            bool cooks = cooking && !Showcase;                         // ... and actually cooking
+            bool cooks = cooking && !Showcase && !Hold;                // ... and actually cooking
             float heat = cooking ? HeatMultiplier * (ButterIn ? 1.1f : 1f) : 0f;
             float sear = cooking ? SearRate * SearMultiplier * (ButterIn ? 1.2f : 1f) : 0f;
             bool anyCharring = false;
