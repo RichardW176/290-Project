@@ -157,7 +157,7 @@ namespace Dinner
             else
             {
                 var mine = HoldSpatula(Profile.Hands, Profile.HandSize);
-                if (mine != null) _firstPerson.Add(mine.gameObject);
+                if (mine != null) { mine.Shoulder(ShoulderPoint(_cam.PanPose, 1f, Profile.HandSize)); _firstPerson.Add(mine.gameObject); }
                 if (Profile.Mom == MomRole.Guides) BuildMomGuiding();
             }
             if (Profile.Mom == MomRole.Cooks || Profile.Stage == LifeStage.Kid) RestFreeHands();
@@ -392,6 +392,7 @@ namespace Dinner
                 h.Reach(end - reach.normalized * 0.012f * size, reach, 80f);   // the string runs through the fist
                 h.GripNow(0.9f);
                 h.transform.SetParent(_mom.transform, true);
+                h.Shoulder(shoulder);   // the arm runs on, straight, out through the bottom of the shot
                 _firstPerson.Add(h.gameObject);
             }
             else
@@ -400,8 +401,18 @@ namespace Dinner
                 var palm = new Vector3(PanCenter.x + 0.42f, counter + 0.012f, front - 0.05f);
                 h.Reach(palm, new Vector3(0.12f, -0.35f, -1f), 30f);
                 h.GripNow(0.3f);
+                h.Shoulder(ShoulderPoint(_cam.PanPose, -1f, Profile.HandSize));   // facing the stove, +x is your left
                 _firstPerson.Add(h.gameObject);
             }
+        }
+
+        /// Your shoulder, for a first-person arm in the shot `pose`: to `side` (+1 right, -1 left), below the eye and
+        /// just ahead of it. It's outside the frame, so the arm runs out of the picture rather than ending in it, and the
+        /// sleeve leaves the shot through its edge, well clear of the camera itself.
+        Vector3 ShoulderPoint(CamPose pose, float side, float handSize)
+        {
+            float s = WorldScale * handSize;
+            return pose.Position + pose.Rotation * new Vector3(0.2f * side, -0.3f, 0.06f) * s;
         }
 
         /// The old dinner party: two friends on the kitchen's own chairs along the far side, one at the end of the table.

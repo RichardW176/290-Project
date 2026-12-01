@@ -46,6 +46,7 @@ namespace Dinner
                     Visuals.Primitive(PrimitiveType.Sphere, "Spot", root, at[i], new Vector3(0.011f + i % 2 * 0.004f, 0.004f, 0.009f + i % 3 * 0.003f), spot);
             }
             var h = root.gameObject.AddComponent<Hand>();
+            h._sleeve = sleeve;
             for (int i = 0; i < 4; i++)
             {
                 var knuckle = Visuals.Empty("Knuckle" + i, root, new Vector3(-0.03f + i * 0.02f, 0f, L + 0.045f)).transform;
@@ -75,11 +76,41 @@ namespace Dinner
         public void Grip(float amount) { _gripTarget = Mathf.Clamp01(amount); }
         public void GripNow(float amount) { _grip = _gripTarget = Mathf.Clamp01(amount); Apply(); }
 
+        Material _sleeve;
+        Transform _upperArm;
+        Vector3 _shoulder;
+
+        /// A first-person arm: the sleeve carries on past the elbow to `shoulder`, a point outside the shot, so the arm
+        /// runs out of the frame instead of ending in the picture (a bare forearm showed its cut end). Follows the
+        /// hand when it moves.
+        public void Shoulder(Vector3 worldShoulder)
+        {
+            _shoulder = worldShoulder;
+            if (_upperArm == null)
+            {
+                _upperArm = Visuals.Primitive(PrimitiveType.Cylinder, "UpperArm", transform, Vector3.zero, Vector3.one, _sleeve).transform;
+                Visuals.Primitive(PrimitiveType.Sphere, "Elbow", transform, Vector3.zero, Vector3.one * 0.094f, _sleeve);   // the bend, rounded
+            }
+            Stretch();
+        }
+
+        void Stretch()
+        {
+            float s = Mathf.Max(1e-4f, transform.lossyScale.x);
+            Vector3 elbow = transform.position, d = _shoulder - elbow;   // the root is the elbow
+            float len = d.magnitude;
+            if (len < 1e-4f) return;
+            _upperArm.SetPositionAndRotation(elbow + d * 0.5f, Quaternion.FromToRotation(Vector3.up, d / len));
+            _upperArm.localScale = new Vector3(0.094f, len / s * 0.5f, 0.094f);
+        }
+
         void Update()
         {
             _grip = Mathf.MoveTowards(_grip, _gripTarget, Time.deltaTime * 5f);
             Apply();
         }
+
+        void LateUpdate() { if (_upperArm != null) Stretch(); }
 
         void Apply()
         {
@@ -334,6 +365,8 @@ namespace Dinner
             var eye = _front - _inward * 0.88f + Vector3.up * (h * 0.86f) - _right * 0.06f;
             var look = _front + _inward * (d * 0.5f) + Vector3.up * (h * 0.42f);
             Pose = new CamPose(eye, Quaternion.LookRotation(look - eye, Vector3.up).eulerAngles, 60f);
+            // your right shoulder, below and beside the eye: the arm reaching in runs out of the shot (DinnerGame.ShoulderPoint)
+            _hand.Shoulder(eye + Pose.Rotation * new Vector3(0.2f, -0.3f, 0.06f) * g.WorldScale);
 
             Show(false);
         }
