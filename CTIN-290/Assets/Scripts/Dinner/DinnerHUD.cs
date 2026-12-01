@@ -28,6 +28,8 @@ namespace Dinner
         public static bool Paused { get; private set; }
 
         public event System.Action OnStart, OnQuit, OnServe;
+        /// The end screen's buttons: play the level again / go on to the next one.
+        public event System.Action OnRetry, OnNext;
         /// A pan key clicked on screen ("H" "F" "S" "B"): the same as pressing it.
         public event System.Action<string> OnKeyPress;
 
@@ -378,10 +380,45 @@ namespace Dinner
             Panel(end, new Color(0.13f, 0.1f, 0.08f, 0.74f), 0f);   // the close-up of the stove shows through
             SoftEdges(end, "Edges").color = new Color(0.05f, 0.04f, 0.03f, 0.6f);
             _endGroup = end.gameObject.AddComponent<CanvasGroup>();
-            _endText = Label(Node("Text", end, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-300f, -160f)), "", 30f, Cream, TextAlignmentOptions.Center);
+            _endText = Label(Node("Text", end, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(0f, 50f), new Vector2(-300f, -260f)), "", 30f, Cream, TextAlignmentOptions.Center);
             _endText.textWrappingMode = TextWrappingModes.Normal;
+            // the buttons along the bottom: do it again, and (when there's a next level) years later
+            var size = new Vector2(400f, 92f);
+            _retry = KitButton(end, "Do it again", new Vector2(0.5f, 0f), new Vector2(-224f, 110f), size, () => OnRetry?.Invoke());
+            _next = KitButton(end, "Years later", new Vector2(0.5f, 0f), new Vector2(224f, 110f), size, () => OnNext?.Invoke());
+            _retryLabel = _retry.button.GetComponentInChildren<TextMeshProUGUI>();
+            _endButtons.Add(_retry); _endButtons.Add(_next);
+            _retry.button.gameObject.SetActive(false); _next.button.gameObject.SetActive(false);
             _endGroup.alpha = 0f;
             _endGroup.blocksRaycasts = false;
+        }
+
+        (Button button, Image face) _retry, _next;
+        TextMeshProUGUI _retryLabel;
+        readonly List<(Button button, Image face)> _endButtons = new List<(Button, Image)>();
+
+        /// The end screen's buttons: `retry` ("Do it again", or "Try again" after a fail) and `next` ("Years later"),
+        /// centred between them when there's only the one.
+        void ShowEndButtons(bool next, string retryWord)
+        {
+            _retryLabel.text = retryWord;
+            _retry.button.gameObject.SetActive(true);
+            _next.button.gameObject.SetActive(next);
+            ((RectTransform)_retry.button.transform).anchoredPosition = new Vector2(next ? -224f : 0f, 110f);
+            _retry.button.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnRight = next ? _next.button : null, selectOnLeft = next ? _next.button : null };
+            _next.button.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnRight = _retry.button, selectOnLeft = _retry.button };
+            _endGroup.blocksRaycasts = _endGroup.interactable = true;
+            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject((next ? _next : _retry).button.gameObject);
+        }
+
+        /// No safety net: the steak's ruined. The level stops on this, with Try again.
+        public void ShowFail(string heading, string line)
+        {
+            _endText.text = "<size=64><b><color=#E2574C>" + heading + "</color></b></size>\n<size=30><i>" + line + "</i></size>";
+            _endGroup.alpha = 0f;
+            _endShowing = true;
+            ClearSubtitle();
+            ShowEndButtons(false, "Try again");
         }
 
         void BuildTitle(Transform root)
@@ -513,13 +550,14 @@ namespace Dinner
         /// The selected button (mouse over it, or the arrow keys) of whichever set is up grows a little and brightens.
         void UpdateButtons(float dt)
         {
-            var set = Paused ? _settingsButtons : _title.alpha > 0.01f ? _titleButtons : null;
+            var set = Paused ? _settingsButtons : _title.alpha > 0.01f ? _titleButtons : _endShowing ? _endButtons : null;
             if (set == null || EventSystem.current == null) return;
             // moving the mouse over a button selects it, so there's only ever one highlighted (arrow keys still work)
             var mouse = UnityEngine.InputSystem.Mouse.current;
             bool moved = mouse != null && mouse.delta.ReadValue().sqrMagnitude > 0.01f;
             foreach (var t in set)
             {
+                if (!t.button.gameObject.activeInHierarchy) continue;
                 bool hovered = moved && RectTransformUtility.RectangleContainsScreenPoint((RectTransform)t.button.transform, mouse.position.ReadValue());
                 if (hovered && EventSystem.current.currentSelectedGameObject != t.button.gameObject) EventSystem.current.SetSelectedGameObject(t.button.gameObject);
             }

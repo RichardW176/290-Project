@@ -49,6 +49,13 @@ namespace Dinner
                  "1: no slow motion. With WaitForPlayer, the steak also can't go past a perfect medium rare.")]
         [Range(0.05f, 1f)] public float SlowMotion = 1f;
 
+        [Header("No safety net")]
+        [Tooltip("Cooking the steak past OvercookAt ends the level on a fail screen: try again. Off, someone serves it " +
+                 "for you once it's burnt.")]
+        public bool OvercookFails;
+        [Tooltip("Doneness that fails it: 1.25 is past well done (the serving window is 0.62-0.8).")]
+        public float OvercookAt = 1.25f;
+
         [Header("Your body")]
         [Tooltip("Standing eye height in life-size metres; sets the camera at the stove.")]
         public float EyeHeight = 1.65f;
@@ -94,7 +101,7 @@ namespace Dinner
                 case LifeStage.Kid:
                     p.Place = "Home"; p.Age = 12; p.StartHour = 18;
                     p.IntroLine = "Mom says you're old enough to cook it yourself. She's staying close anyway.";
-                    p.Steaks = 2; p.Mom = MomRole.Guides; p.ShownAtStart = "H F E Bar Sides";
+                    p.Steaks = 2; p.Mom = MomRole.Guides; p.ShownAtStart = "H F E Bar Sides"; p.OvercookFails = true;
                     p.EyeHeight = 1.38f; p.HandSize = 0.78f;
                     p.Skin = new Color(0.9f, 0.72f, 0.6f); p.Sleeve = new Color(0.3f, 0.52f, 0.42f); p.Cuff = new Color(0.36f, 0.6f, 0.5f);
                     p.EndHeading = "She only helped a little.";

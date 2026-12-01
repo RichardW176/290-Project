@@ -183,6 +183,8 @@ namespace Dinner
             _hud.SetAgeVignette(Profile.Tremor * 0.8f);
             _hud.OnServe += () => OnKey("E");
             _hud.OnKeyPress += OnKey;
+            _hud.OnRetry += () => SceneManager.LoadScene(SceneManager.GetActiveScene().name);
+            _hud.OnNext += () => { if (!string.IsNullOrEmpty(NextLevel) && Application.CanStreamedLevelBeLoaded(NextLevel)) SceneManager.LoadScene(NextLevel); };
             _cam.Tremor = Profile.Tremor;
             if (Profile.Mom != MomRole.None)
             {
@@ -789,6 +791,8 @@ namespace Dinner
                 if (Profile.Mom == MomRole.Guides) _coach.Tips(true);
                 while (!_steak.Served)
                 {
+                    // no safety net (Level 2): past saving, and the level's over; try again
+                    if (Profile.OvercookFails && _steak.Doneness > Profile.OvercookAt) { yield return Overcooked(); yield break; }
                     if (_steak.Doneness > 1.5f && !_forcedServe)
                     {
                         _forcedServe = true;
@@ -875,6 +879,24 @@ namespace Dinner
 #else
             Application.Quit();
 #endif
+        }
+
+        /// The steak went past OvercookAt with no one to save it (Level 2): the burner off, the cooking stops where it
+        /// is, smoking in the pan, and the level ends on a fail screen. Try again (or R) starts it over.
+        IEnumerator Overcooked()
+        {
+            Current = Phase.Ending;
+            _steak.SetHeat(false);
+            if (_coach != null) { _coach.Tips(false); _coach.Hush(); }
+            if (_talk != null) _talk.Stop();
+            _pendingKey = null;
+            _hud.ShowFail("Overcooked.", "It went past well done. Mom opens a window and doesn't say anything.");
+            while (true)
+            {
+                var kb = DinnerHUD.Paused ? null : Keyboard.current;
+                if (kb != null && kb.rKey.wasPressedThisFrame) SceneManager.LoadScene(SceneManager.GetActiveScene().name);
+                yield return null;
+            }
         }
 
         IEnumerator ForceServeSoon(float seconds)

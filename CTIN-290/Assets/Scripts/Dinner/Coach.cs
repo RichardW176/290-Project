@@ -24,7 +24,7 @@ namespace Dinner
         bool _tips;
         string _tip = "";
         float _tipSince, _point;
-        bool _pressed, _advance;
+        bool _pressed, _advance, _heatWasUp;
         LifeStageProfile _profile;
 
         /// The key the tutorial is waiting for ("" while you only watch).
@@ -242,7 +242,10 @@ namespace Dinner
             key = "";
             if (s == null || s.Served || !s.HasSteaks) return "";
             if (s.Smoking) { key = "H"; return "Too hot! Turn it down."; }
-            if (s.Flips == 0 && !s.UpSalted) { key = "S"; return "Salt the top before anything else."; }
+            // first the heat up, then the salt (once it's been up, she won't ask again: turning it down is your call)
+            if (s.HeatLevel == Heat.High) _heatWasUp = true;
+            if (s.Flips == 0 && !_heatWasUp) { key = "H"; return "Turn the heat up first."; }
+            if (s.Flips == 0 && !s.UpSalted) { key = "S"; return "Now salt the top."; }
             if (s.Flips == 0 && s.DownSear >= 0.95f) { key = "F"; return "The crust bar's full. Flip it."; }
             if (s.Flips > 0 && !s.UpSalted) { key = "S"; return "Salt this side too."; }
             if (s.Doneness >= 0.64f) { key = "E"; return "It's at the red. Plate it!"; }
