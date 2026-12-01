@@ -53,6 +53,11 @@ namespace Dinner
                         found["PanSmoke"] = copy;
                         break;
                     }
+            // and the burner's own puffs made over the same way (after the copy above is taken): as they come they
+            // hung over the stove like brown rocks in the kitchen's warm light
+            if (flameRoot != null)
+                foreach (var ps in flameRoot.GetComponentsInChildren<ParticleSystem>(true))
+                    if (ps.name == "Smoke") Steamy(ps.gameObject);
             // sorted by which effect they belong to, not their names: the flame's own "Smoke" is the smoke you
             // see over a hot pan, not the burning kind
             foreach (var kv in found)
