@@ -735,13 +735,11 @@ namespace Dinner
                 foreach (var e in life) sb.AppendLine("age " + e.Age + "   <alpha=#B0>" + e.Place.ToLower() + "<alpha=#FF>   <b>" + e.Average + "</b>");
                 sb.AppendLine("</size>");
             }
-            sb.Append("\n<size=24><alpha=#80>[R]  do it again, differently");
-            if (hasNext) sb.Append("      [N]  years later");
-            sb.Append("<alpha=#FF></size>");
             _endText.text = sb.ToString();
             _endGroup.alpha = 0f;
             _endShowing = true;
             ClearSubtitle();
+            ShowEndButtons(hasNext, "Do it again");   // the R and N keys still work too
         }
 
         // ------------------------------------------------------------------ per frame
