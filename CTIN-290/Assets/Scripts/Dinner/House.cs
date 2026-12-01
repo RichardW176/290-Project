@@ -21,6 +21,8 @@ namespace Dinner
         public Vector3 ClockPoint { get; private set; }
         public Vector3 DoorMarksPoint { get; private set; }
         public Vector3 WallFacing { get; private set; }
+        /// Along that wall, toward the open middle of the room: a camera stepped this way sees the wall at an angle.
+        public Vector3 WallAlong { get; private set; }
         public bool HasCalendar { get; private set; }
         public bool HasDoorMarks { get; private set; }
         Bounds _room;
@@ -97,6 +99,7 @@ namespace Dinner
             if (year > 0) Calendar(side, new Vector2(w * 0.4f, 1.3f * s), s, look, month, year, g.DisplayFont);
             h.Clock(side, new Vector2(w * 0.4f, 1.9f * s), s, look);
             h.WallFacing = Vector3.right;
+            h.WallAlong = Vector3.forward;
             h.HasCalendar = year > 0;
             h.CalendarPoint = side.TransformPoint(new Vector3(w * 0.4f, 1.3f * s, 0f));
             h.ClockPoint = side.TransformPoint(new Vector3(w * 0.4f, 1.9f * s, 0f));
@@ -170,6 +173,7 @@ namespace Dinner
             Picture(east, new Vector2(w * 0.12f, 1.6f * s), new Vector2(0.4f, 0.5f) * s, s, look);
             Picture(east, new Vector2(w * 0.46f, 1.65f * s), new Vector2(0.55f, 0.4f) * s, s, look);
             h.WallFacing = Vector3.left;
+            h.WallAlong = Vector3.back;
             h.HasCalendar = year > 0;
             h.CalendarPoint = east.TransformPoint(new Vector3(w * 0.3f, 1.45f * s, 0f));
             h.ClockPoint = east.TransformPoint(new Vector3(w * 0.3f, 2.02f * s, 0f));

@@ -63,6 +63,30 @@ the drawings at full size and overwrite the files under the same names to sharpe
 **Dialogue** (the friends at the table, Space to turn and listen, Q) is switched off by
 `DinnerGame.Dialogue`; the code is still there, and ticking it brings the dinner party back.
 
+## The film ("the passage of time")
+
+**Dinner > Record Film** in the Editor's menu plays the film cut and writes `Recordings/EverythingIsAtSteak.mp4`
+beside the `Assets` folder: 1080p, 30 frames a second, with the game's sound, about two minutes. (**Record Film
+(preview)** writes a quick 360p pass.) The game is stepped a frame at a time while it records, so the result is
+smooth however slow the machine; the Game view is blank meanwhile, and the Editor leaves Play mode at the end.
+
+The cut is `Film.cs`: no HUD and no words except the ones on the wall. Each level's scene shoots its own
+segment (`DinnerGame.FilmChild`, `FilmKid`, `FilmAdult`, `FilmElder`), then the first kitchen comes back for a
+moment (`FilmMemory`). A lifetime runs as one day: `Film.Hours` sets the hour each segment starts at (9:00,
+12:36, 18:12, 21:36, then 9:24 again), and the wall clock runs on from there.
+
+| Segment | Calendar | What's in it |
+|---|---|---|
+| Child | June 1954 | the calendar and clock, Mom at the stove, your hand on her apron string, the steak browning, the plate, the height marks on the door frame up to 6 |
+| Kid | October 1960 | the same door frame up to 12, you cooking with Mom's hand pointing, the plate |
+| Adult | March 1968 | the kitchen of your own, the fridge, cooking alone, dinner for one |
+| Elder | December 2026 | the calendar at night, hands that shake, the steak sliced |
+| Memory | June 1954 | Mom's hands at the pan again, then out |
+
+A segment is a list of shots in film seconds: `Shot(seconds, from, to)` (a hold that drifts), `Frames(seconds)`,
+`Lapse(seconds, speed)` (the steak browning fast, the clock with it), `Butter`, `Plate`, `FadeTo`. The only
+sound is the pan and a ticking clock (`ProceduralAudio.Tick`); there's no music.
+
 ## The evening (shot by shot)
 
 The evening plays as the storyboard's six shots:

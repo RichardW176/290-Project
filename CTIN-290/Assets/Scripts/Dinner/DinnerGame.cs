@@ -11,7 +11,7 @@ namespace Dinner
     /// Bootstraps the whole prototype at runtime around the imported kitchen and runs the evening, shot by shot:
     /// Title -> the table (they're here) -> the kitchen from outside -> per steak: the fridge, the stove
     /// (stove vs. table), the plate -> Ending.
-    public class DinnerGame : MonoBehaviour
+    public partial class DinnerGame : MonoBehaviour
     {
         public enum Phase { Title, Intro, Fetch, Cooking, Rating, Ending }
 
@@ -121,8 +121,12 @@ namespace Dinner
         void Start()
         {
             Time.timeScale = 1f;   // a level loaded out of the flip lesson's slow motion starts at speed
+#if UNITY_EDITOR
+            // Dinner > Record Film: this play session shoots the film cut (Film.cs) instead of running the game
+            if (!Film.Shooting && UnityEditor.SessionState.GetBool(Film.Flag, false)) { Film.Shooting = true; Film.Segment = 0; }
+#endif
             Setup();
-            StartCoroutine(Run());
+            StartCoroutine(Film.Shooting ? ShootFilm() : Run());
         }
 
         // ------------------------------------------------------------------ build the world
@@ -930,6 +934,7 @@ namespace Dinner
             if (_hud == null) return;
             float rate = Current == Phase.Fetch || Current == Phase.Cooking || Current == Phase.Rating ? CookingMinutesPerSecond : 0f;
             _clockMinutes += rate * Time.deltaTime;
+            if (Film.Shooting) _filmHour += Film.HoursPerSecond / Film.Fps;   // the film's own clock, a frame at a time
             _hud.SetClock(ClockString(), "Age " + Profile.Age);
             _day.Update(HourOfDay, Time.deltaTime, Current == Phase.Ending);
             if (_house != null) _house.Tick(_cam.transform.position, HourOfDay);
@@ -945,7 +950,7 @@ namespace Dinner
         void HandleInput()
         {
             var kb = Keyboard.current;
-            if (kb == null || DinnerHUD.Paused) return;   // Settings is open
+            if (kb == null || DinnerHUD.Paused || Film.Shooting) return;   // Settings is open, or the film is directing
             if (Current != Phase.Cooking) return;   // the other shots play out on their own
 
             bool atPan = _cam.Target == Attention.Pan;
@@ -1076,7 +1081,7 @@ namespace Dinner
         }
 
         /// The level's clock as an hour of the day, for DayCycle: the light is whatever time it is in this level.
-        float HourOfDay => Profile.StartHour + _clockMinutes / 60f;
+        float HourOfDay => Film.Shooting ? _filmHour : Profile.StartHour + _clockMinutes / 60f;
 
         string ClockString()
         {

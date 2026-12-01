@@ -28,6 +28,23 @@ namespace Dinner
             }
         }
 
+        /// A wall clock: a second long, a tick at the start and a softer tock half way. Loop it.
+        public static AudioClip Tick()
+        {
+            var d = new float[Rate];
+            for (int beat = 0; beat < 2; beat++)
+            {
+                int at = beat * Rate / 2;
+                float gain = beat == 0 ? 0.55f : 0.32f, hz = beat == 0 ? 2400f : 1900f;
+                for (int i = 0; i < 1400; i++)
+                {
+                    float env = Mathf.Exp(-i / 160f);
+                    d[at + i] += gain * env * (0.6f * Mathf.Sin(2f * Mathf.PI * hz * i / Rate) + 0.4f * White());
+                }
+            }
+            return Make("Tick", d);
+        }
+
         /// Fat hitting a hot pan: brown noise bed with random crackles. Loop it.
         public static AudioClip Sizzle(float seconds = 5f)
         {
