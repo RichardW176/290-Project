@@ -66,7 +66,8 @@ namespace Dinner
         public bool Allows(string key) => key == Expected;
         public void Pressed(string key) { if (key == Expected && key != "") _pressed = true; }
 
-        static string Press(string key) => "  <color=#B9772F>— press <b>" + key + "</b></color>";
+        /// The key she's asking for, at the end of her line: marked as a link, which the HUD lights up (DinnerHUD.UpdatePromptGlow).
+        static string Press(string key) => "  <nobr><link=\"key\">press <b>" + key + "</b></link></nobr>";
 
         /// One steak, start to plate. Returns once it's served.
         public IEnumerator MomCooks()

@@ -14,15 +14,34 @@ namespace Dinner
     /// of the steak (bottom left), the pan keys (bottom right), the turn-around key (right). Plus the title, centre
     /// cards, the dialogue box, the end screen and Settings (Esc). Lettering is Luckiest Guy (UIKit.Display) and
     /// Sniglet (UIKit.Body); the drawn pieces come from UIArt.
+    /// The HUD's numbers a designer may want to move without touching code: on DinnerGame in the Inspector ("Hud").
+    [System.Serializable]
+    public class HudTuning
+    {
+        [Tooltip("The glow behind the key in Mom's line (press F) and the colour of the lit key's word.")]
+        public Color KeyGlow = new Color(0.984f, 0.69f, 0.231f);
+        [Tooltip("How strong that glow is at its brightest.")]
+        [Range(0f, 1f)] public float KeyGlowStrength = 0.85f;
+        [Tooltip("The Side A / Side B cards, as a fraction of their drawn size.")]
+        [Range(0.4f, 1f)] public float SideCardScale = 0.62f;
+        [Tooltip("Title, Settings and end-screen buttons, as a multiple of their drawn size.")]
+        [Range(0.7f, 1.25f)] public float ButtonScale = 1f;
+    }
+
     public class DinnerHUD : MonoBehaviour
     {
+        /// Set before Build.
+        public HudTuning Tuning = new HudTuning();
+        RectTransform _sidesHolder, _crustTipArrow;
+        Image _promptGlow;
+
         const float DoneMax = 1.5f;                     // the gauge runs from raw (0) to burnt (1.5 doneness)
         const float WindowLo = 0.62f, WindowHi = 0.8f;  // its red block, when to serve: medium rare
         static readonly Vector2 WideBox = new Vector2(1382f, 216f);    // the dialogue box, facing the table or between shots
-        static readonly Vector2 CompactBox = new Vector2(800f, 124f);  // at the pan: narrow enough to clear the side cards and keys
+        static readonly Vector2 CompactBox = new Vector2(1100f, 150f); // at the pan: clear of the keys (the side cards are up under Serve now)
         static readonly Vector2 SideSize = new Vector2(280f, 404f);
         const float SideGap = 22f, SideBand = 50f;      // clear space over a side card's band (its title sticks up into it); the band
-        const float TipY = 20f + 404f + 62f;            // the flip lesson's tag, over the side cards
+        const float SidesTop = 236f;                    // the side cards hang this far below the top of the screen: under where Serve is
 
         /// Settings is open: the game is paused (time stopped, sound held). Game input checks this.
         public static bool Paused { get; private set; }
@@ -241,14 +260,18 @@ namespace Dinner
             _doneWord = Lettered(Label(Node("Word", gauge, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 0.5f), new Vector2(-28f, -32f), new Vector2(440f, 46f)), "", 36f, UIArt.Letter, TextAlignmentOptions.Right, false, FontStyles.Bold), 0.24f);
 
             // the two faces of the steak, bottom left
-            for (int i = 0; i < 2; i++) _sides[i] = BuildSide(g, i == 0 ? "Side A" : "Side B", new Vector2(24f + i * (SideSize.x + 16f), 20f), i + 1);
+            // small, under where Serve is (along the bottom they crowded the dialogue); a holder carries the scale, since
+            // each card's own is animated as it pops in
+            _sidesHolder = Node("Sides", g, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(24f, -SidesTop), new Vector2(SideSize.x * 2f + 16f, SideSize.y));
+            _sidesHolder.localScale = Vector3.one * Tuning.SideCardScale;
+            for (int i = 0; i < 2; i++) _sides[i] = BuildSide(_sidesHolder, i == 0 ? "Side A" : "Side B", new Vector2(i * (SideSize.x + 16f), 0f), i + 1);
 
-            // the flip lesson's pointer: a tag over whichever side is in the pan, aimed down at it
-            _crustTip = At("CrustTip", g, Vector2.zero, new Vector2(24f + SideSize.x * 0.5f, TipY), new Vector2(320f, 62f));
+            // the flip lesson's pointer: a tag under whichever side is in the pan, aimed up at it
+            _crustTip = At("CrustTip", g, new Vector2(0f, 1f), new Vector2(24f + SideSize.x * 0.5f * Tuning.SideCardScale, -TipDrop), new Vector2(320f, 62f));
             _crustTip.pivot = new Vector2(0.5f, 0.5f);
-            var tipArrow = At("Arrow", _crustTip, new Vector2(0.5f, 0f), new Vector2(0f, -12f), new Vector2(28f, 28f));
+            var tipArrow = _crustTipArrow = At("Arrow", _crustTip, new Vector2(0.5f, 1f), new Vector2(0f, 12f), new Vector2(28f, 28f));
             tipArrow.pivot = new Vector2(0.5f, 0.5f);
-            tipArrow.localRotation = Quaternion.Euler(0f, 0f, 45f);   // a diamond, half of it showing under the tag: a pointer
+            tipArrow.localRotation = Quaternion.Euler(0f, 0f, 45f);   // a diamond, half of it showing over the tag: a pointer
             Panel(tipArrow, UIArt.Orange, 4f);
             Panel(_crustTip, UIArt.Orange, 31f);
             _crustTipText = Lettered(Label(Node("Text", _crustTip, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(0f, -1f), Vector2.zero), "", 36f, UIArt.Letter, TextAlignmentOptions.Center, true), 0.28f);
@@ -297,7 +320,7 @@ namespace Dinner
             _panIcon = PanIcon(space, new Vector2(0.5f, 1f), Vector2.zero, 88f);
             Key(space, "Space", new Vector2(0.5f, 0f), Vector2.zero, new Vector2(140f, 58f));
 
-            _cue = Lettered(Label(At("Cue", root, Vector2.zero, new Vector2(24f, TipY), new Vector2(760f, 46f)), "", 34f, UIArt.Letter, TextAlignmentOptions.Left, false, FontStyles.Bold | FontStyles.Italic), 0.24f);
+            _cue = Lettered(Label(At("Cue", root, Vector2.zero, new Vector2(24f, 250f), new Vector2(760f, 46f)), "", 34f, UIArt.Letter, TextAlignmentOptions.Left, false, FontStyles.Bold | FontStyles.Italic), 0.24f);
             _cue.rectTransform.pivot = new Vector2(0f, 0.5f);
 
             _stove.alpha = 0f; _space.alpha = 0f;
@@ -365,6 +388,8 @@ namespace Dinner
             _speakerTag = Node("Tag", _subtitleBox, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 0.5f), new Vector2(-44f, 0f), new Vector2(240f, 80f));
             _speakerTagImage = Panel(_speakerTag, UIArt.Red, 22f);
             _speaker = Lettered(Label(Node("Name", _speakerTag, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(0f, -2f), Vector2.zero), "", 54f, UIArt.Letter, TextAlignmentOptions.Center, true), 0.3f);
+            // behind the words: the glow under a key prompt ("press F") in the line, placed each frame
+            _promptGlow = Panel(Node("PromptGlow", _subtitleBox, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(10f, 10f)), new Color(1f, 1f, 1f, 0f), 16f);
             _subtitle = Label(Node("Line", _subtitleBox, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(0f, -8f), new Vector2(-140f, -70f)), "", 44f, UIArt.Writing, TextAlignmentOptions.Center, false, FontStyles.Bold);
             _subtitle.enableAutoSizing = true; _subtitle.fontSizeMin = 28f; _subtitle.fontSizeMax = 44f;
             _subtitle.textWrappingMode = TextWrappingModes.Normal;
@@ -564,7 +589,7 @@ namespace Dinner
             foreach (var t in set)
             {
                 bool on = EventSystem.current.currentSelectedGameObject == t.button.gameObject;
-                t.button.transform.localScale = Vector3.Lerp(t.button.transform.localScale, Vector3.one * (on ? 1.07f : 1f), 1f - Mathf.Exp(-dt * 14f));
+                t.button.transform.localScale = Vector3.Lerp(t.button.transform.localScale, Vector3.one * ((on ? 1.07f : 1f) * Tuning.ButtonScale), 1f - Mathf.Exp(-dt * 14f));
                 t.face.color = on ? Color.Lerp(UIArt.Green, Color.white, 0.2f) : UIArt.Green;
             }
         }
@@ -777,7 +802,7 @@ namespace Dinner
                 _highlightScale[kv.Key] = hs;
                 foreach (var cg in p.Groups) { cg.alpha = alpha; cg.interactable = cg.blocksRaycasts = p.Shown; }
                 foreach (var r in p.Rects) r.localScale = Vector3.one * (hs * pop);
-                if (_keyLabels.TryGetValue(kv.Key, out var label)) label.color = lit ? UIArt.Orange : UIArt.Letter;
+                if (_keyLabels.TryGetValue(kv.Key, out var label)) label.color = lit ? Tuning.KeyGlow : UIArt.Letter;
             }
             _askRow.alpha = Mathf.MoveTowards(_askRow.alpha, _cooking && !_facingPan && _askable ? 1f : 0f, dt * 5f);
             var box = atPan ? CompactBox : WideBox;
@@ -787,7 +812,11 @@ namespace Dinner
             _panIcon.gameObject.SetActive(!_facingPan);
             // the round sits where Serve is until there's a Serve card to make room for
             bool serveUp = _stove.alpha > 0.5f && _parts["E"].Shown;
-            _roundRect.anchoredPosition = Vector2.Lerp(_roundRect.anchoredPosition, new Vector2(32f, serveUp ? -244f : -40f), 1f - Mathf.Exp(-dt * 10f));
+            bool sidesUp = _stove.alpha > 0.5f && _parts["Sides"].Shown;
+            float roundY = sidesUp ? -(SidesTop + SideSize.y * Tuning.SideCardScale + 30f) : serveUp ? -244f : -40f;
+            _roundRect.anchoredPosition = Vector2.Lerp(_roundRect.anchoredPosition, new Vector2(32f, roundY), 1f - Mathf.Exp(-dt * 10f));
+            _round.alpha = _watchCrust ? 0f : 1f;   // the flip lesson's tag is there
+            UpdatePromptGlow();
 
             if (Time.time > _cueUntil) _cue.text = "";
             if (_steak == null) return;
@@ -797,6 +826,41 @@ namespace Dinner
             UpdateSides(dt);
             _cue.alpha = _watchCrust ? 0f : 1f;   // the flip lesson's tag takes the cue's place over the cards
             _butterLabel.text = _steak.ButterIn ? "Baste" : "Butter";
+        }
+
+        /// How far below the top of the screen the flip lesson's tag sits: just under the side cards.
+        float TipDrop => SidesTop + SideSize.y * Tuning.SideCardScale + 52f;
+
+        /// A key prompt in the line on screen (Coach marks it as a link: "press F") gets a glow behind it, pulsing in
+        /// the lit key's colour. Plain lines have no link, so nothing glows.
+        void UpdatePromptGlow()
+        {
+            float alpha = 0f;
+            var info = _subtitle.textInfo;
+            if (_subtitleGroup.alpha > 0.5f && info != null && info.linkCount > 0 && _subtitle.text.Contains("<link"))
+            {
+                var link = info.linkInfo[0];
+                Vector3 min = new Vector3(float.MaxValue, float.MaxValue, 0f), max = new Vector3(float.MinValue, float.MinValue, 0f);
+                bool any = false;
+                for (int i = 0; i < link.linkTextLength; i++)
+                {
+                    int ci = link.linkTextfirstCharacterIndex + i;
+                    if (ci >= info.characterCount) break;
+                    var ch = info.characterInfo[ci];
+                    if (!ch.isVisible) continue;
+                    min = Vector3.Min(min, ch.bottomLeft); max = Vector3.Max(max, ch.topRight); any = true;
+                }
+                if (any)
+                {
+                    var rt = _promptGlow.rectTransform;
+                    var centre = _subtitleBox.InverseTransformPoint(_subtitle.transform.TransformPoint((min + max) * 0.5f));
+                    float pulse = Mathf.Abs(Mathf.Sin(Time.unscaledTime * 4.5f));   // in time with the lit key
+                    rt.localPosition = new Vector3(centre.x, centre.y, 0f);
+                    rt.sizeDelta = new Vector2(max.x - min.x + 30f, max.y - min.y + 14f) * (1f + 0.06f * pulse);
+                    alpha = Tuning.KeyGlowStrength * (0.55f + 0.45f * pulse);
+                }
+            }
+            _promptGlow.color = new Color(Tuning.KeyGlow.r, Tuning.KeyGlow.g, Tuning.KeyGlow.b, alpha);
         }
 
         void UpdateDoneness(float dt)
@@ -856,13 +920,15 @@ namespace Dinner
                 c.Glow.color = new Color(UIKit.Heat.r, UIKit.Heat.g, UIKit.Heat.b, Mathf.MoveTowards(c.Glow.color.a, glow, dt * 4f));
                 float grow = !watch ? 1f : _crustFull ? 1.1f + 0.05f * Mathf.Sin(t * 7f) : 1.05f;
                 c.CrustRow.localScale = Vector3.Lerp(c.CrustRow.localScale, Vector3.one * grow, 1f - Mathf.Exp(-dt * 12f));
-                if (watch) tipX = c.Card.anchoredPosition.x + c.Card.rect.width * 0.5f;
+                if (watch) tipX = 24f + (c.Card.anchoredPosition.x + c.Card.rect.width * 0.5f) * Tuning.SideCardScale;
             }
             _crustTipGroup.alpha = Mathf.MoveTowards(_crustTipGroup.alpha, _watchCrust && _parts["Sides"].Shown ? 1f : 0f, dt * 4f);
             if (_watchCrust)
             {
                 float bob = 6f * Mathf.Sin(Time.unscaledTime * (_crustFull ? 8f : 3.5f));
-                _crustTip.anchoredPosition = new Vector2(Mathf.Lerp(_crustTip.anchoredPosition.x, tipX, 1f - Mathf.Exp(-dt * 10f)), TipY + bob);
+                // the tag stays on the screen; its pointer slides along it to stay under the card
+                _crustTip.anchoredPosition = new Vector2(Mathf.Lerp(_crustTip.anchoredPosition.x, Mathf.Max(tipX, 24f + 160f), 1f - Mathf.Exp(-dt * 10f)), -TipDrop + bob);
+                _crustTipArrow.anchoredPosition = new Vector2(Mathf.Clamp(tipX - _crustTip.anchoredPosition.x, -130f, 130f), 12f);
                 _crustTipText.text = _crustFull ? "Full! Press F" : "Flip when this fills";
             }
         }

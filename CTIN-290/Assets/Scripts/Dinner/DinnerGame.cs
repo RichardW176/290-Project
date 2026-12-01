@@ -77,6 +77,9 @@ namespace Dinner
         public Vector3 CounterSpot = new Vector3(0.75f, 1.60f, -0.80f);    // cutting-board cluster on the counter
         public Vector3 CounterSpot2 = new Vector3(0.18f, 1.60f, -1.70f);   // milk and eggs back by the wall
 
+        [Header("HUD tuning")]
+        public HudTuning Hud = new HudTuning();
+
         [Header("HUD fonts — TMP default when empty")]
         public TMP_FontAsset DisplayFont;   // headings, keys, Serve, Raw/Burnt
         public TMP_FontAsset TextFont;      // labels, subtitles
@@ -180,6 +183,7 @@ namespace Dinner
             DressCounter();
 
             _hud = new GameObject("HUD").AddComponent<DinnerHUD>();
+            _hud.Tuning = Hud;
             _hud.Build(DisplayFont, TextFont);
             _hud.CanTurn = Dialogue;
             _hud.ShowOnly(Profile.ShownAtStart);   // the tutorial builds the stove HUD up as it teaches it
