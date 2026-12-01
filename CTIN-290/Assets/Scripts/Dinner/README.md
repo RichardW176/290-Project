@@ -11,8 +11,8 @@ eye height at the stove, your hands, who's beside you, the room, and how steady 
 
 | Level | Scene | Stage | Room (kitchen) | Mom | Your hands |
 |---|---|---|---|---|---|
-| 1 | `DinnerPrototype` | Child, 6 | Home (isometric kitchen) | **cooks**; you watch from counter height and press the key she asks for (H, F, E), she does the rest. Take too long and she does it herself — except the flip (below). | small, red sleeve; one holds the end of Mom's apron string |
-| 2 | `Level2` | Kid, 12 | Home again | **points**: stands beside you, reaches in, and says what's next — salting, flipping, butter, basting | small, green hoodie, one on the spatula |
+| 1 | `DinnerPrototype` | Child, 6 | Home (isometric kitchen) | **cooks**; you watch from counter height and press the key she asks for (H, F, E), she does the rest. Nothing moves on until you do (below). | small, red sleeve; one holds the end of Mom's apron string |
+| 2 | `Level2` | Kid, 12 | Home again | **points**: stands beside you, reaches in, and says what's next — heat up first, then salt, flipping, butter, basting. No safety net: overcook it and the level fails (below). | small, green hoodie, one on the spatula |
 | 3 | `Level3` | Young adult, 20 | Dorm (Cartoon Flat Kitchen until the dorm exists) | — | adult; the fridge shot every round |
 | 4 | `Level4` | Old, 78 | Apartment (Cartoon Flat Kitchen until the apartment exists) | — | age spots, cardigan; the spatula trembles, each key lands a moment late, and a flip, salt or baste can slip. The steak comes to the table sliced. |
 
@@ -22,12 +22,25 @@ when she explains the red block, Serve when she asks you to take it off (Salt an
 those). Level 2 starts with what Level 1 taught; Salt and Butter pop in with Mom's first tip about them.
 Levels 3–4 show everything. Per level: `ShownAtStart` on the Life Stage asset (`H F S B E Bar Sides`).
 
-**The flip lesson (Level 1).** When the side cards appear, the crust bar of the side in the pan glows and a
-tag over its card says *Flip when this fills*. The crust bar is full at a good crust, so "full means flip"
-holds in every level. When it fills, the game eases into slow motion (`Coach.SlowMotion`, 0.15×; the edges
-darken, the sizzle drops in pitch), the tag says *Full! Press F*, the F key pulses, and Mom waits for you —
-she doesn't flip this one herself, she asks again every few seconds. Press F (or click the F key on screen:
-all the pan keys click) and time comes back up to speed.
+**The tutorial waits for you (Level 1).** With `WaitForPlayer` on the Life Stage asset (Level 1's is), nothing
+moves on by itself: each of Mom's lines waits for a click (or Space / Enter; the box says *click to continue*),
+each key she asks for waits as long as it takes (she asks again every few seconds and never does it for you),
+and while she's waiting the steak sizzles without cooking (`SteakCooking.Hold`). The steak can't go past a
+perfect medium rare or a perfect crust (`DoneCap` / `SearCap`), so the tutorial always ends on a steak that
+rates 100.
+
+**Its two big moments, the flip and the serve.** When the side cards appear, the crust bar of the side in the
+pan glows and a tag under its card says *Flip when this fills*. The crust bar is full at a good crust, so "full
+means flip" holds in every level. When it fills, the game eases into slow motion (the Life Stage's `SlowMotion`,
+0.15 for Level 1, 1 = none; the edges darken, the sizzle drops in pitch), the tag says *Full! Press F*, the F
+key pulses, and Mom waits. Press F (or click the F key on screen: all the pan keys click) and time comes back
+up to speed. The serve works the same way once both sides are done: slow motion, *Perfect. Take it off the
+heat!*, E pulses, she waits (`Coach.SlowForKey` runs both).
+
+**No safety net (Level 2).** Mom's tips never pause, slow or block anything. With `OvercookFails` on the Life
+Stage asset (Level 2's is), cooking the steak past `OvercookAt` (1.25, past well done) ends the level on a
+fail screen, *Overcooked.*, with a **Try again** button. Levels without it keep the old behaviour: someone
+serves it for you once it's burnt.
 
 **The title screen** (Level 1) sits over a close-up of two browned steaks sizzling in the pan, from the side
 (`DinnerGame.TitlePose`); Mom steps out of frame until Start. The steaks sizzle without cooking
@@ -36,8 +49,9 @@ Anything still hidden also appears the first time you press its key.
 
 Each level's settings are a **Life Stage** asset in `Assets/Resources/LifeStages/` (Child, Kid, Adult,
 Elder), picked by `DinnerGame.Stage` in the scene. Edit them in the Inspector: place, age, intro and ending
-text, the storyboard panels shown before the level, number of steaks, fridge on/off, eye height, hand
-size and colours, age spots, tremor, reaction delay, whether the steak comes sliced. (If an asset goes missing,
+text, the month and year on the wall calendar, the storyboard panels shown before the level, number of steaks,
+fridge on/off, the tutorial's waiting and slow motion, whether overcooking fails, eye height, hand size and
+colours, age spots, tremor, reaction delay, whether the steak comes sliced. (If an asset goes missing,
 `LifeStageProfile.Defaults` has the same values.)
 
 **Storyboard cutscenes**: the panels from the storyboard sheet are in `Assets/Art/Storyboard/`
@@ -86,8 +100,9 @@ party as it was.
      around only turns you back — the sentence you were listening to is gone.
    - After a missed beat, `Q` asks *"what was that about?"* — the answer is always some version of
      "you had to be there".
-3. **Ending** — after the last steak: every score, the average, and which moments you were there
-   for. `R` restarts.
+3. **Ending** — after the last steak, over a close-up of the stove (`DinnerGame.EndShotFrom` / `EndShotAt` /
+   `EndShotFov`, or an `EndShot` object placed in the scene): every score, the average, and which moments you
+   were there for, with **Do it again** and **Years later** buttons (R and N still work).
 
 ## Tuning knobs (on the `DinnerGame` component)
 
@@ -125,15 +140,17 @@ buttons, sliders), the small icons and the text helpers are in `UIKit`.
   set (`H`). The word ("rare") is at the gauge's top right.
 - **Top right**: the clock (as the kit draws it, "10:30 AM") and the age. Shown from the kitchen overview on.
 - **Bottom — dialogue**: a sheet of the paper with the speaker's name on a tag in their colour over its corner.
-  At the pan the lines are muffled dots with no name, and the box narrows to fit between the cards and keys.
+  A key prompt in the line (*press F*) has a glow behind it that pulses with the lit key; plain lines don't.
+  At the pan the friends' lines are muffled dots with no name, and the box narrows to clear the keys.
 - **Right — Space**: the friends icon at the pan; a pan icon while you're facing the table.
-- **Bottom left — Side A / Side B**: red-banded cards, salt, butter and crust written on their lines. The face
-  in the pan glows orange round its card and says *in the pan*. Butter reaches the face in the pan while it
-  sits in melted butter, and the face up each time you baste (display only; the score uses overall basting).
+- **Top left, under Serve — Side A / Side B**: small red-banded cards (62% of their drawn size), salt, butter
+  and crust written on their lines. The face in the pan glows orange round its card and says *in the pan*.
+  Butter reaches the face in the pan while it sits in melted butter, and the face up each time you baste
+  (display only; the score uses overall basting). They used to sit along the bottom, crowding the dialogue.
 - **Bottom right — H F S B**: pale key caps; the key Mom wants pulses, its word orange. *Butter* becomes
   *Baste* once it's in. Facing the table, these give way to **Q** *What was that?* when there's something to ask.
-- **Settings** (`Esc`, or the title's Settings button): the kit's green card — **Menu** (back to the title),
-  **Exit Game**, and **Music** / **Sound Effects** volumes, kept between sessions (`GameSettings`). The game
+- **Settings** (`Esc`, or the title's Settings button): the kit's green card — **Resume**, **Menu** (back to
+  the title), **Exit Game**, and **Music** / **Sound Effects** volumes, kept between sessions (`GameSettings`). The game
   pauses while it's open (`DinnerHUD.Paused`: time and sound stop, keys are ignored). Sound effects are
   everything through the AudioListener; there's no music yet — a music source calls
   `GameSettings.RegisterMusic` to follow the Music slider instead.
@@ -142,6 +159,29 @@ Fonts: the kit's — **Luckiest Guy** (`DinnerGame.DisplayFont`: headings, keys,
 **Sniglet** (`TextFont`: the clock, dialogue, labels; Sniglet ExtraBold is its bold) — in `Assets/Fonts` with
 their licences (Apache 2.0, SIL OFL). Any TMP font asset works there; Carter One is still in the folder, unused.
 
+Tuning without code, on `DinnerGame > Hud` in the Inspector: the key glow's colour and strength, the side
+cards' scale, the menu buttons' scale.
+
+## The look
+
+- **Painterly**, on each scene's **Global Volume** (profile `Assets/Settings/DinnerLook`): the override
+  *Dinner / Painterly* (`PainterlyVolume`) has sliders for intensity (0 = off), brush size, strokes (wobbly
+  hand-drawn edges and brush streaks), outline (ink round each shape's silhouette and creases), sharpness,
+  hardness, canvas, ink and saturation. `Assets/Shaders/Painterly.shader` runs as the *Painterly* full-screen
+  pass on both renderers, after post-processing and before the HUD. The same profile has tonemapping, bloom,
+  a little contrast and colour, and a vignette.
+- **Lighting** (PC quality level): sun shadows fitted to the room (12 m, 2 cascades), soft shadows from the
+  table and hood lamps, stronger ambient occlusion, 4x MSAA.
+- **The rest of the house** (`House.cs`). The first kitchen is a cutaway in front of a grey studio backdrop:
+  the backdrop is hidden, its floor carries on, and its two walls run on past the corners, so the wide shot is
+  filled with house. From inside, its two open sides are walls with skirting, panelling, a door with the
+  child's height pencilled up its frame (to the level's age), pictures, a clock that keeps the game's time,
+  and a calendar with the level's month and year (Life Stage: `Month`, `Year`); those exist only while the
+  camera is in the room. The dorm / apartment kitchen loses its flat blue plinth: its floor tiles carry on,
+  walls run on from the far corners, and the building beyond fades into the dark.
+- **Characters and hands** are still built from primitives in code (placeholders an artist can replace):
+  hands have two-joint fingers that curl, knuckles and nails; Mom has shoulders, hips, apron straps and a face.
+
 ## Things that only show when they should
 
 - **Your hands** (on the spatula, the free one, the child's on Mom's apron string) are only shown in the shots
@@ -149,10 +189,17 @@ their licences (Apache 2.0, SIL OFL). Any TMP font asset works there; Carter One
   holds the end of one tail of the bow at the small of Mom's back, pulled out toward them
   (`Mother.TugApronString`): reaching for her sweater instead put the fingers inside her.
 - **The stove effects** placed in the first two kitchens (`StoveFlame`, `SizzlingOilSplatter`, `BlackSmoke`)
-  are run by `StoveVfx`: the flame with the burner (bigger on high), the spitting oil and steam while steaks
-  sizzle, every smoke only while something's burning. Their look and placement are the scene's.
+  are run by `StoveVfx`: the flame and its smoke with the burner (bigger on high), the spitting oil while
+  steaks sizzle, the black smoke only while something's burning. Steam rises off the steaks in every kitchen
+  (a small, pale copy of the flame's smoke puffs); the later kitchens, which place no effects, also get the
+  black smoke. The steak's own plain white particles stand down wherever these exist.
 - **Served food** goes in a `Served` group on the plate, cleared each round; the plate's own mesh is a child
-  of it too. Your place is set well in from the table's near edge.
+  of it too. The round's steaks are laid side by side from their measured size, never through each other, on
+  a 28 cm plate. Your place is set well in from the table's near edge.
+- **The model's own pan and table setting** are hidden by where they sit, not by material name (the names
+  shift between imports and had started hiding the chair seats and the floor).
+- **First-person arms** carry on past the elbow to a shoulder outside the shot (`Hand.Shoulder`), so an arm
+  never ends in the picture.
 - **Props by the stove** check for a counter under them (`SurfaceUnder`) and slide left until they're all on
   one; the prefab kitchens have a gap beside the oven.
 
