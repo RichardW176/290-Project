@@ -72,8 +72,8 @@ namespace Dinner
             yield return Line("And butter. Watch how I spoon it over.", 2.2f, () => _steak.AddButter());
             for (int i = 0; i < 3; i++) { yield return new WaitForSeconds(0.8f); _steak.AddButter(); }
             _hud.Reveal("Bar");
-            yield return Wait("See the bar at the top? When it reaches the green, it's done.", () => _steak.Doneness >= 0.66f, 60f);
-            yield return Ask("E", "It's in the green. Take it off the heat!", 8f, () => _steak.Serve(), "There. Go sit down, I'll bring the plates.");
+            yield return Wait("See the Heat bar at the top? When the orange reaches the red, it's done.", () => _steak.Doneness >= 0.66f, 60f);
+            yield return Ask("E", "It's at the red. Take it off the heat!", 8f, () => _steak.Serve(), "There. Go sit down, I'll bring the plates.");
             if (_mom != null) _mom.LookAhead();
         }
 
@@ -119,6 +119,7 @@ namespace Dinner
             float since = 0f;
             while (!_pressed)
             {
+                if (DinnerHUD.Paused) { yield return null; continue; }   // Settings holds time at 0; leave it
                 Time.timeScale = Mathf.MoveTowards(Time.timeScale, SlowMotion, Time.unscaledDeltaTime * 2.5f);
                 _hud.SetSlowMo(Mathf.InverseLerp(1f, SlowMotion, Time.timeScale));
                 since += Time.unscaledDeltaTime;
@@ -130,6 +131,7 @@ namespace Dinner
             _hud.WatchCrust(false);   // straight away: lit on the other side now, it would read as "flip again"
             while (Time.timeScale < 1f)
             {
+                if (DinnerHUD.Paused) { yield return null; continue; }
                 Time.timeScale = Mathf.MoveTowards(Time.timeScale, 1f, Time.unscaledDeltaTime * 4f);
                 _hud.SetSlowMo(Mathf.InverseLerp(1f, SlowMotion, Time.timeScale));
                 yield return null;
@@ -166,7 +168,7 @@ namespace Dinner
             if (s.Flips == 0 && !s.UpSalted) { key = "S"; return "Salt the top before anything else."; }
             if (s.Flips == 0 && s.DownSear >= 0.95f) { key = "F"; return "The crust bar's full. Flip it."; }
             if (s.Flips > 0 && !s.UpSalted) { key = "S"; return "Salt this side too."; }
-            if (s.Doneness >= 0.64f) { key = "E"; return "It's in the green. Plate it!"; }
+            if (s.Doneness >= 0.64f) { key = "E"; return "It's at the red. Plate it!"; }
             if (s.Flips > 0 && !s.ButterIn && s.Doneness >= 0.3f) { key = "B"; return "Now a knob of butter."; }
             if (s.ButterIn && s.Baste < 0.99f) { key = "B"; return "Tip the pan and spoon it over the top. Keep going."; }
             if (s.Flips > 0 && s.Evenness < 0.55f && s.DownSear >= 0.6f) { key = "F"; return "Flip it again so both sides cook the same."; }

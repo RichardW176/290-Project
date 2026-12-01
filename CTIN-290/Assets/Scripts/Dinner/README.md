@@ -11,14 +11,14 @@ eye height at the stove, your hands, who's beside you, the room, and how steady 
 
 | Level | Scene | Stage | Room (kitchen) | Mom | Your hands |
 |---|---|---|---|---|---|
-| 1 | `DinnerPrototype` | Child, 6 | Home (isometric kitchen) | **cooks**; you watch from counter height and press the key she asks for (H, F, E), she does the rest. Take too long and she does it herself — except the flip (below). | small, red sleeve, on the counter edge |
+| 1 | `DinnerPrototype` | Child, 6 | Home (isometric kitchen) | **cooks**; you watch from counter height and press the key she asks for (H, F, E), she does the rest. Take too long and she does it herself — except the flip (below). | small, red sleeve; one holds the end of Mom's apron string |
 | 2 | `Level2` | Kid, 12 | Home again | **points**: stands beside you, reaches in, and says what's next — salting, flipping, butter, basting | small, green hoodie, one on the spatula |
 | 3 | `Level3` | Young adult, 20 | Dorm (Cartoon Flat Kitchen until the dorm exists) | — | adult; the fridge shot every round |
 | 4 | `Level4` | Old, 78 | Apartment (Cartoon Flat Kitchen until the apartment exists) | — | age spots, cardigan; the spatula trembles, each key lands a moment late, and a flip, salt or baste can slip. The steak comes to the table sliced. |
 
 **The stove HUD builds up as it's taught.** Level 1 starts with only Mom's speech box: the Heat key appears
-when she asks for heat, the side cards when she explains them, Flip when she says flip, the Raw-to-Burnt bar
-when she explains the green, Serve when she asks you to take it off (Salt and Butter stay hidden; she does
+when she asks for heat, the side cards when she explains them, Flip when she says flip, the Heat gauge
+when she explains the red block, Serve when she asks you to take it off (Salt and Butter stay hidden; she does
 those). Level 2 starts with what Level 1 taught; Salt and Butter pop in with Mom's first tip about them.
 Levels 3–4 show everything. Per level: `ShownAtStart` on the Life Stage asset (`H F S B E Bar Sides`).
 
@@ -54,7 +54,7 @@ The evening plays as the storyboard's six shots:
 
 | Shot | What you see | Where |
 |---|---|---|
-| 1 | Title over a side-on close-up of steaks sizzling in the pan: *Everything Is At Steak* across the top, **Start Game** / **Quit Game** along the bottom (mouse, arrows + Enter; Esc quits) | `DinnerHUD.BuildTitle`, `DinnerGame.TitlePose` |
+| 1 | Title over a side-on close-up of steaks sizzling in the pan: *Everything Is At Steak* across the top, **Start Game** / **Settings** / **Quit Game** along the bottom (mouse, arrows + Enter; Esc opens Settings) | `DinnerHUD.BuildTitle`, `DinnerGame.TitlePose` |
 | 2 | *They're here* — over the two friends' shoulders, across the table | `_tablePose` in `ComputePoses` |
 | 3 | The isometric cutaway with the HUD up: round box, evening bar, clock and day | `IntroPose`, `DinnerHUD` top bar |
 | 4 | Every round: the fridge opens, your hand takes the steak tray off the middle shelf | `Fridge` in `Shots.cs` |
@@ -111,29 +111,43 @@ party as it was.
 
 ## HUD
 
-Built in code by `DinnerHUD` after the HUD mockup (1920×1080 reference); palette, generated sprites
-(a 9-sliced rounded rect and a circle — no image files) and the shape-built icons live in `UIKit`.
+Built in code by `DinnerHUD` after the UI kit's art sheet (1920×1080 reference). The kit's drawn pieces —
+the notebook-paper cards (coloured header band, dashed rules, red double margin, torn bottom), the pan with
+its thermometer and the flame — are drawn in code by `UIArt` in the kit's colours, once each and cached, so
+there are no image files; the lettering on them is live text. Plain rounded pieces (key caps, the gauge,
+buttons, sliders), the small icons and the text helpers are in `UIKit`.
 
-- **Top left — Serve**: click it or press `E`. The round ("Steak 1 of 3") sits under it.
-- **Top centre — Raw ▸ Burnt**: overall doneness, filling red → green (in the window, medium rare to
-  medium) → gold → brown; the current word ("rare") rides under the end of the fill.
-- **Top right**: the clock pill and the day. Shown from the kitchen overview on, whichever way you face.
-- **Bottom — dialogue**: a beige box with the speaker on a gold tag over its corner. At the pan the lines
-  are muffled dots with no name, and the box narrows to fit between the side cards and the keys.
+- **Top left — Serve**: a card with a blue band and a red **E** key on its corner; click it or press `E`.
+  The round ("Steak 1 of 3") sits under it.
+- **Top centre — Heat**: overall doneness. The orange fill creeps toward the red block (medium rare to
+  medium: serve) and goes brown past it; the block throbs while you're in it. The pan hangs under the bar
+  with its thermometer as the needle at the end of the fill, and the flame in it is as high as the burner's
+  set (`H`). The word ("rare") is at the gauge's top right.
+- **Top right**: the clock (as the kit draws it, "10:30 AM") and the age. Shown from the kitchen overview on.
+- **Bottom — dialogue**: a sheet of the paper with the speaker's name on a tag in their colour over its corner.
+  At the pan the lines are muffled dots with no name, and the box narrows to fit between the cards and keys.
 - **Right — Space**: the friends icon at the pan; a pan icon while you're facing the table.
-- **Bottom left — Side A / Side B**: salt, butter and crust for each face. The face in the pan has the
-  hotter header and says *in the pan*. Butter reaches the face in the pan while it sits in melted butter,
-  and the face up each time you baste (display only; the score still uses overall basting).
-- **Bottom right — H F S B**: heat shows its level as three pips; *Butter* becomes *Baste* once it's in.
-  Facing the table, these give way to **Q** *What was that?* when there's something to ask about.
+- **Bottom left — Side A / Side B**: red-banded cards, salt, butter and crust written on their lines. The face
+  in the pan glows orange round its card and says *in the pan*. Butter reaches the face in the pan while it
+  sits in melted butter, and the face up each time you baste (display only; the score uses overall basting).
+- **Bottom right — H F S B**: pale key caps; the key Mom wants pulses, its word orange. *Butter* becomes
+  *Baste* once it's in. Facing the table, these give way to **Q** *What was that?* when there's something to ask.
+- **Settings** (`Esc`, or the title's Settings button): the kit's green card — **Menu** (back to the title),
+  **Exit Game**, and **Music** / **Sound Effects** volumes, kept between sessions (`GameSettings`). The game
+  pauses while it's open (`DinnerHUD.Paused`: time and sound stop, keys are ignored). Sound effects are
+  everything through the AudioListener; there's no music yet — a music source calls
+  `GameSettings.RegisterMusic` to follow the Music slider instead.
 
-Fonts: `DinnerGame.DisplayFont` (headings, keys, Serve, Raw/Burnt) and `TextFont` (labels, subtitles) take
-any TMP font asset; empty means TextMesh Pro's LiberationSans (bold for the display role).
+Fonts: the kit's — **Luckiest Guy** (`DinnerGame.DisplayFont`: headings, keys, buttons, the title) and
+**Sniglet** (`TextFont`: the clock, dialogue, labels; Sniglet ExtraBold is its bold) — in `Assets/Fonts` with
+their licences (Apache 2.0, SIL OFL). Any TMP font asset works there; Carter One is still in the folder, unused.
 
 ## Things that only show when they should
 
-- **Your hands** (on the spatula, the free one, the child's on Mom's sweater) are only shown in the shots
-  through your eyes (the stove, turning to the table); in the wide shots they'd float in the air.
+- **Your hands** (on the spatula, the free one, the child's on Mom's apron string) are only shown in the shots
+  through your eyes (the stove, turning to the table); in the wide shots they'd float in the air. The child
+  holds the end of one tail of the bow at the small of Mom's back, pulled out toward them
+  (`Mother.TugApronString`): reaching for her sweater instead put the fingers inside her.
 - **The stove effects** placed in the first two kitchens (`StoveFlame`, `SizzlingOilSplatter`, `BlackSmoke`)
   are run by `StoveVfx`: the flame with the burner (bigger on high), the spitting oil and steam while steaks
   sizzle, every smoke only while something's burning. Their look and placement are the scene's.

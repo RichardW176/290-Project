@@ -109,6 +109,19 @@ namespace Dinner
             return t;
         }
 
+        /// The kit's lettering: a flat outline round the letters (brown round white, by default), no shadow.
+        public static TextMeshProUGUI Lettered(TextMeshProUGUI t, float width = 0.28f, Color? outline = null)
+        {
+            var m = t.fontMaterial;   // per-text instance
+            m.EnableKeyword(ShaderUtilities.Keyword_Outline);
+            m.DisableKeyword(ShaderUtilities.Keyword_Underlay);
+            t.outlineWidth = width;
+            t.outlineColor = outline ?? UIArt.Outline;
+            t.extraPadding = true;
+            t.UpdateMeshPadding();
+            return t;
+        }
+
         /// A dark edge so free-standing text reads over the bright kitchen.
         public static TextMeshProUGUI Outlined(TextMeshProUGUI t, float width = 0.2f)
         {
@@ -129,13 +142,31 @@ namespace Dinner
 
         public static RectTransform Fill(Transform parent) => Node("Fill", parent, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
 
-        /// A gold key cap with a cream letter.
+        /// A key cap, as the kit draws them: pale and rounded, its letter tan with a brown outline.
         public static RectTransform Key(Transform parent, string letter, Vector2 anchor, Vector2 pos, Vector2 size)
         {
             var k = At("Key " + letter, parent, anchor, pos, size);
-            Panel(k, Gold, 9f);
-            Label(Fill(k), letter, size.y * 0.66f, Cream, TextAlignmentOptions.Center, true, FontStyles.Bold | FontStyles.Italic);
+            Panel(k, UIArt.Edge, Mathf.Min(size.x, size.y) * 0.24f);
+            float fontSize = letter.Length > 1 ? size.y * 0.56f : size.y * 0.8f;
+            Lettered(Label(Node("Letter", k, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(0f, -size.y * 0.02f), Vector2.zero), letter, fontSize, UIArt.KeyLetter, TextAlignmentOptions.Center, true), 0.3f);
             return k;
+        }
+
+        /// The kit's green button: a pale backing just bigger than it, its word in white with a dark outline.
+        /// Returns the button and its face (whose colour the caller drives for hover and selection).
+        public static (Button button, Image face) KitButton(Transform parent, string word, Vector2 anchor, Vector2 pos, Vector2 size, UnityEngine.Events.UnityAction onClick)
+        {
+            var rt = At(word.Replace(" ", "") + "Button", parent, anchor, pos, size);
+            rt.pivot = new Vector2(0.5f, 0.5f);   // grows from its middle when selected
+            Panel(Node("Backing", rt, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(-2f, 0f), new Vector2(18f, 16f)), UIArt.Edge, size.y * 0.3f);
+            var face = Panel(Node("Face", rt, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero), UIArt.Green, size.y * 0.24f);
+            face.raycastTarget = true;
+            var b = rt.gameObject.AddComponent<Button>();
+            b.transition = Selectable.Transition.None;
+            b.targetGraphic = face;
+            b.onClick.AddListener(onClick);
+            Lettered(Label(Fill(rt), word, size.y * 0.52f, Color.white, TextAlignmentOptions.Center, true), 0.24f, UIArt.Black);
+            return (b, face);
         }
 
         // ------------------------------------------------------------------ icons (built inside a square `size` box)

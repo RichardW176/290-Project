@@ -262,10 +262,12 @@ MonoBehaviour:
     m_Extent: {x: 0, y: 0, z: 0}
   SpareBurner: {x: 0, y: 0, z: 0}
   WallColor: {r: 0.8, g: 0.68, b: 0.58, a: 1}
-  DayStartHour: 9
-  DayEndHour: 22.5
-  RoundSeconds: 100
-  SteaksToCook: 3
+  Stage: 0
+  NextLevel: Level2
+  UseSceneCameraForIntro: 0
+  Dialogue: 0
+  StoveFront: 0
+  CookingMinutesPerSecond: 0.6
   RatingSeconds: 5
   Pack:
     Steak: {fileID: 1684939675748592300, guid: 0923345d51925416484c0bc17d3d26c6, type: 3}
@@ -294,8 +296,8 @@ MonoBehaviour:
     Milk: {fileID: 2661119575033824818, guid: e2edf68e4ae56a749891560fe164b9a7, type: 3}
   CounterSpot: {x: 0.75, y: 1.6, z: -0.8}
   CounterSpot2: {x: 0.18, y: 1.6, z: -1.7}
-  DisplayFont: {fileID: 11400000, guid: 0b1d68e20206ad942a0c5bc8aa07aac2, type: 2}
-  TextFont: {fileID: 0}
+  DisplayFont: {fileID: 11400000, guid: e94ed1c2dd77825419dc4ffc937ef5c8, type: 2}
+  TextFont: {fileID: 11400000, guid: d750796d61124ae4a95e4b9a7457194b, type: 2}
 --- !u!4 &1054377875
 Transform:
   m_ObjectHideFlags: 0

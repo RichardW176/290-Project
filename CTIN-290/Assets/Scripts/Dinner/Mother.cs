@@ -12,8 +12,10 @@ namespace Dinner
         public static readonly Color SweaterColor = new Color(0.72f, 0.36f, 0.4f);
         public const int Right = 0, Left = 1;
 
+        const float TieY = 1.03f, TailLength = 0.15f;   // the apron's tie round her waist; the bow's two tails
+
         Transform _torso, _headPivot, _mouth;
-        readonly Transform[] _shoulder = new Transform[2], _upperArm = new Transform[2];
+        readonly Transform[] _shoulder = new Transform[2], _upperArm = new Transform[2], _apronTail = new Transform[2];
         readonly Hand[] _hand = new Hand[2];
         Vector3 _lookTarget;
         bool _hasLook;
@@ -52,8 +54,21 @@ namespace Dinner
             }
             _torso = Visuals.Primitive(PrimitiveType.Capsule, "Torso", t, new Vector3(0f, 1.17f, 0f), new Vector3(0.4f, 0.34f, 0.27f), sweater).transform;
             Visuals.Primitive(PrimitiveType.Cube, "Apron", t, new Vector3(0f, 1.0f, 0.135f), new Vector3(0.34f, 0.62f, 0.02f), apron);
-            for (int s = -1; s <= 1; s += 2)   // the apron's bow at the small of her back
-                Visuals.Primitive(PrimitiveType.Sphere, "ApronBow", t, new Vector3(0.035f * s, 1.02f, -0.128f), new Vector3(0.06f, 0.035f, 0.02f), apron);
+            // the apron's tie: a band round her waist (just proud of the sweater), knotted in a bow at the small of
+            // her back, two tails hanging from it. Two loose loops on their own read as a pair of stray dots.
+            Visuals.Primitive(PrimitiveType.Cylinder, "ApronTie", t, new Vector3(0f, TieY, 0f), new Vector3(0.41f, 0.011f, 0.28f), apron);
+            var knot = Visuals.Empty("ApronKnot", t, new Vector3(0f, TieY, -0.142f)).transform;
+            Visuals.Primitive(PrimitiveType.Sphere, "Knot", knot, Vector3.zero, new Vector3(0.026f, 0.024f, 0.016f), apron);
+            for (int s = -1; s <= 1; s += 2)
+            {
+                var loop = Visuals.Primitive(PrimitiveType.Sphere, "BowLoop", knot, new Vector3(0.036f * s, 0.007f, 0.002f), new Vector3(0.05f, 0.03f, 0.012f), apron);
+                loop.transform.localRotation = Quaternion.Euler(0f, 0f, 18f * s);
+                // facing +z her right is +x, so the -x tail is her left
+                var tail = Visuals.Empty(s < 0 ? "ApronTailL" : "ApronTailR", knot, new Vector3(0.008f * s, -0.006f, 0f)).transform;
+                tail.localRotation = Quaternion.Euler(0f, 0f, 8f * s);   // hanging, splayed a little
+                Visuals.Primitive(PrimitiveType.Cube, "Tail", tail, new Vector3(0f, -TailLength * 0.5f, 0f), new Vector3(0.016f, TailLength, 0.005f), apron);
+                _apronTail[s < 0 ? Left : Right] = tail;
+            }
             Visuals.Primitive(PrimitiveType.Cylinder, "Neck", t, new Vector3(0f, 1.53f, 0f), new Vector3(0.09f, 0.04f, 0.09f), skin);
             _headPivot = Visuals.Empty("HeadPivot", t, new Vector3(0f, 1.56f, 0f)).transform;
             Visuals.Primitive(PrimitiveType.Sphere, "Head", _headPivot, new Vector3(0f, 0.12f, 0f), new Vector3(0.21f, 0.24f, 0.22f), skin);
@@ -87,6 +102,16 @@ namespace Dinner
             h.transform.SetParent(transform, true);
             AttachHand(side, h);
             return h;
+        }
+
+        /// Pull one of the apron's tails out from the bow toward `toward` (a small child's fist, Level 1), taut;
+        /// returns where its end now is.
+        public Vector3 TugApronString(int side, Vector3 toward)
+        {
+            var tail = _apronTail[side];
+            var d = toward - tail.position;
+            if (d.sqrMagnitude > 1e-6f) tail.rotation = Quaternion.FromToRotation(Vector3.down, d.normalized);
+            return tail.TransformPoint(new Vector3(0f, -TailLength, 0f));
         }
 
         public void LookAt(Vector3 worldPoint) { _lookTarget = worldPoint; _hasLook = true; }

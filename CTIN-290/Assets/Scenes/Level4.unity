@@ -6476,8 +6476,8 @@ MonoBehaviour:
     Milk: {fileID: 2661119575033824818, guid: e2edf68e4ae56a749891560fe164b9a7, type: 3}
   CounterSpot: {x: 0.75, y: 1.6, z: -0.8}
   CounterSpot2: {x: 0.18, y: 1.6, z: -1.7}
-  DisplayFont: {fileID: 11400000, guid: 0b1d68e20206ad942a0c5bc8aa07aac2, type: 2}
-  TextFont: {fileID: 0}
+  DisplayFont: {fileID: 11400000, guid: e94ed1c2dd77825419dc4ffc937ef5c8, type: 2}
+  TextFont: {fileID: 11400000, guid: d750796d61124ae4a95e4b9a7457194b, type: 2}
 --- !u!4 &1990000013
 Transform:
   m_ObjectHideFlags: 0

@@ -368,7 +368,7 @@ namespace Dinner
             _momPointer.gameObject.SetActive(false);
         }
 
-        /// A small child's hand holding the back of Mom's sweater (Level 1); a kid's free hand beside the stove
+        /// A small child's hand holding on to Mom's apron string (Level 1); a kid's free hand beside the stove
         /// (Level 2, the other one's on the spatula).
         void RestFreeHands()
         {
@@ -377,12 +377,15 @@ namespace Dinner
             float size = WorldScale * Profile.HandSize;
             if (Profile.Mom == MomRole.Cooks && _mom != null)
             {
-                // her left hip, at the back (she faces -z; her left is toward you)
+                // the left tail of her apron's bow (she faces -z; her left is toward you), pulled out taut toward your
+                // shoulder, your fist round its end. (Reaching for her sweater put the fingers inside her.)
                 var eye = _cam.PanPose.Position;
-                var palm = _mom.transform.TransformPoint(new Vector3(-0.17f, 0.9f, -0.12f));
+                var shoulder = eye + new Vector3(-0.1f, -0.45f, -0.05f);
+                var end = _mom.TugApronString(Mother.Left, shoulder);
+                var reach = end - shoulder;
                 var h = Hand.Build("HandHoldingMom", size);
-                h.Reach(palm, palm - (eye + new Vector3(-0.1f, -0.45f, -0.05f)), 70f);
-                h.GripNow(0.8f);   // a fistful of sweater
+                h.Reach(end - reach.normalized * 0.012f * size, reach, 80f);   // the string runs through the fist
+                h.GripNow(0.9f);
                 h.transform.SetParent(_mom.transform, true);
                 _firstPerson.Add(h.gameObject);
             }
@@ -625,12 +628,7 @@ namespace Dinner
                 bool start = false;
                 _hud.OnStart += () => start = true;
                 _hud.OnQuit += Quit;
-                while (!start)
-                {
-                    var kb = Keyboard.current;
-                    if (kb != null && kb.escapeKey.wasPressedThisFrame) Quit();
-                    yield return null;
-                }
+                while (!start) yield return null;   // (Esc opens Settings, which has Exit Game)
                 _hud.ShowTitle(false);
                 _steak.ClearSteaks();   // the real ones go in when the cooking starts
                 ShowCook(true);
@@ -671,7 +669,7 @@ namespace Dinner
                 {
                     if (_talk != null) _talk.StartCookingTalk(ConversationScript.CookingBeats());
                     if (Profile.Mom == MomRole.None)
-                        _hud.ShowCard("", "Cook both sides. Serve when the bar is in the green.", 4f, 270f);   // up under the bar, off the pan
+                        _hud.ShowCard("", "Cook both sides. Serve when the Heat bar reaches the red.", 4f, 270f);   // up under the bar, off the pan
                 }
                 Current = Phase.Cooking;
                 _forcedServe = false;
@@ -734,7 +732,7 @@ namespace Dinner
 
             while (true)
             {
-                var kb = Keyboard.current;
+                var kb = DinnerHUD.Paused ? null : Keyboard.current;
                 if (kb != null && kb.rKey.wasPressedThisFrame) SceneManager.LoadScene(SceneManager.GetActiveScene().name);
                 if (kb != null && hasNext && kb.nKey.wasPressedThisFrame) SceneManager.LoadScene(NextLevel);
                 yield return null;
@@ -796,7 +794,7 @@ namespace Dinner
         void HandleInput()
         {
             var kb = Keyboard.current;
-            if (kb == null) return;
+            if (kb == null || DinnerHUD.Paused) return;   // Settings is open
             if (Current != Phase.Cooking) return;   // the other shots play out on their own
 
             bool atPan = _cam.Target == Attention.Pan;
