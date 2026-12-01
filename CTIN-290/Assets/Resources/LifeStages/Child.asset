@@ -28,6 +28,7 @@ MonoBehaviour:
   Mom: 1
   ShownAtStart: 
   WaitForPlayer: 1
+  SlowMotion: 0.15
   EyeHeight: 1.05
   HandSize: 0.6
   Skin: {r: 0.93, g: 0.75, b: 0.63, a: 1}

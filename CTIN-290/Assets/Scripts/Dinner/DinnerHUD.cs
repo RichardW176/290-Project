@@ -17,7 +17,7 @@ namespace Dinner
     public class DinnerHUD : MonoBehaviour
     {
         const float DoneMax = 1.5f;                     // the gauge runs from raw (0) to burnt (1.5 doneness)
-        const float WindowLo = 0.62f, WindowHi = 0.8f;  // its red block, when to serve: medium rare to medium
+        const float WindowLo = 0.62f, WindowHi = 0.8f;  // its red block, when to serve: medium rare
         static readonly Vector2 WideBox = new Vector2(1382f, 216f);    // the dialogue box, facing the table or between shots
         static readonly Vector2 CompactBox = new Vector2(800f, 124f);  // at the pan: narrow enough to clear the side cards and keys
         static readonly Vector2 SideSize = new Vector2(280f, 404f);

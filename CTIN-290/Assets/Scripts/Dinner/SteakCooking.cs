@@ -231,6 +231,9 @@ namespace Dinner
         /// so however long you take, nothing moves on without you.
         public bool Hold { get; set; }
 
+        /// The tutorial's perfect steak: no face cooks past DoneCap or crusts past SearCap. Off (infinite) unless set.
+        [System.NonSerialized] public float DoneCap = float.MaxValue, SearCap = float.MaxValue;
+
         public void SetShowcase(bool on)
         {
             Showcase = on;
@@ -352,7 +355,7 @@ namespace Dinner
                 return;
             }
             Baste = Mathf.Min(1f, Baste + 0.34f);
-            foreach (var s in _steaks) { s.Up.Sear = Mathf.Min(1.3f, s.Up.Sear + 0.06f); s.Up.Butter = Mathf.Min(1f, s.Up.Butter + 0.34f); }
+            foreach (var s in _steaks) { s.Up.Sear = Mathf.Min(Mathf.Min(1.3f, SearCap), s.Up.Sear + 0.06f); s.Up.Butter = Mathf.Min(1f, s.Up.Butter + 0.34f); }
             Event(Baste >= 0.99f ? "Basted" : "Basting...");
             _grease.Emit(12);
         }
@@ -395,6 +398,9 @@ namespace Dinner
                     s.Down.Done += PanSideRate * heat * dt;
                     s.Down.Sear = Mathf.Min(1.3f, s.Down.Sear + sear * (s.Down.Sear < 1f ? 1f : 0.35f) * dt);   // a crust darkens slower than it forms
                     s.Up.Done += UpSideRate * heat * dt;
+                    // the tutorial's perfect steak: no face past the cap (off, these are infinite)
+                    s.Down.Done = Mathf.Min(s.Down.Done, DoneCap); s.Up.Done = Mathf.Min(s.Up.Done, DoneCap);
+                    s.Down.Sear = Mathf.Min(s.Down.Sear, SearCap);
                     if (ButterIn) s.Down.Butter = Mathf.Min(1f, s.Down.Butter + dt / 12f);   // the face in the pan sits in it
                     if (s.Down.Done > 1.1f) anyCharring = true;
                 }
@@ -484,13 +490,14 @@ namespace Dinner
 
         public static string DonenessWord(float d)
         {
+            // the serving window (the gauge's red block, 0.62-0.8, the best score at Target) is medium rare
             if (d < 0.15f) return "Raw";
             if (d < 0.35f) return "Blue";
-            if (d < 0.5f) return "Rare";
-            if (d < 0.62f) return "Medium-rare";
-            if (d < 0.8f) return "Medium";
-            if (d < 0.95f) return "Medium-well";
-            if (d < 1.15f) return "Well-done";
+            if (d < 0.55f) return "Rare";
+            if (d < 0.8f) return "Medium-rare";
+            if (d < 0.95f) return "Medium";
+            if (d < 1.1f) return "Medium-well";
+            if (d < 1.25f) return "Well-done";
             if (d < 1.4f) return "Overdone";
             return "Charcoal";
         }

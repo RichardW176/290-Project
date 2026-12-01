@@ -45,6 +45,9 @@ namespace Dinner
         [Tooltip("Nothing moves on by itself: each of Mom's lines waits for a click (or Space / Enter), and each key she " +
                  "asks for waits for you. She never does it for you.")]
         public bool WaitForPlayer;
+        [Tooltip("How slow time goes at the tutorial's two big moments, the flip and the serve (0.15 = 15% speed). " +
+                 "1: no slow motion. With WaitForPlayer, the steak also can't go past a perfect medium rare.")]
+        [Range(0.05f, 1f)] public float SlowMotion = 1f;
 
         [Header("Your body")]
         [Tooltip("Standing eye height in life-size metres; sets the camera at the stove.")]
@@ -82,7 +85,7 @@ namespace Dinner
                 case LifeStage.Child:
                     p.Place = "Home"; p.Age = 6; p.StartHour = 18; p.ShowTitle = true;
                     p.IntroLine = "Mom's making steak. You get to help.";
-                    p.Steaks = 1; p.Mom = MomRole.Cooks; p.ShownAtStart = ""; p.WaitForPlayer = true;
+                    p.Steaks = 1; p.Mom = MomRole.Cooks; p.ShownAtStart = ""; p.WaitForPlayer = true; p.SlowMotion = 0.15f;
                     p.EyeHeight = 1.05f; p.HandSize = 0.6f;
                     p.Skin = new Color(0.93f, 0.75f, 0.63f); p.Sleeve = new Color(0.86f, 0.42f, 0.35f); p.Cuff = new Color(0.98f, 0.94f, 0.86f);
                     p.EndHeading = "You carried the plate yourself.";

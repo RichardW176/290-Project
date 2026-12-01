@@ -72,6 +72,8 @@ namespace Dinner
         public IEnumerator MomCooks()
         {
             if (_mom != null) _mom.LookAt(_steak.PanCenter);
+            // the tutorial always ends with a perfect steak: no face past medium rare, no crust past its best
+            if (WaitsForPlayer) { _steak.DoneCap = SteakCooking.Target; _steak.SearCap = 1f; }
             yield return Line("Steaks go in once the pan's hot. Hear that?", 2.6f);
             yield return Ask("H", "Turn the heat up for me?", 10f,
                 () => { while (_steak.HeatLevel != Heat.High) _steak.CycleHeat(); }, "There. All the way up.");
@@ -79,15 +81,35 @@ namespace Dinner
             _hud.Reveal("Sides");
             _hud.WatchCrust(true);
             yield return Wait("These two cards are the two sides of the steak. Watch the glowing bar: when it fills up, it's time to flip.", () => _steak.DownSear >= 1f, 60f);
-            yield return FlipWhenFull();
-            _hud.WatchCrust(false);
-            yield return Line("Salt this side too.", 2f, () => _steak.Season());
-            yield return Line("And butter. Watch how I spoon it over.", 2.2f, () => _steak.AddButter());
-            for (int i = 0; i < 3; i++) { yield return new WaitForSeconds(0.8f); _steak.AddButter(); }
+            // the crust bar's full: the moment slows nearly to a stop and she waits for you to flip (never does it herself)
+            _hud.CrustFull(true);
+            yield return SlowForKey("F", "It's full! Flip them!", "Go on, press F!",
+                () => _hud.WatchCrust(false));   // straight away: lit on the other side now, it would read as "flip again"
+            yield return Line(Praise() + " You flipped it yourself. Salt this side too.", 2.6f, () => _steak.Season());
+            yield return Line("And butter. Watch how I spoon it over.", 3.2f, () => { _steak.AddButter(); StartCoroutine(Spoon(3)); });
             _hud.Reveal("Bar");
-            yield return Wait("See the Heat bar at the top? When the orange reaches the red, it's done.", () => _steak.Doneness >= 0.66f, 60f);
-            yield return Ask("E", "It's at the red. Take it off the heat!", 8f, () => _steak.Serve(), "There. Go sit down, I'll bring the plates.");
+            yield return Wait("See the Heat bar at the top? When the orange reaches the red, it's done.", Perfect, 60f);
+            if (WaitsForPlayer)
+            {
+                // a perfect medium rare: slow down, ask for the serve, wait for it
+                yield return SlowForKey("E", "Perfect. Take it off the heat!", "Go on, press E!", null);
+                Say("There. Go sit down, I'll bring the plates.", 1.6f);
+                _steak.DoneCap = _steak.SearCap = float.MaxValue;
+            }
+            else yield return Ask("E", "It's at the red. Take it off the heat!", 8f, () => _steak.Serve(), "There. Go sit down, I'll bring the plates.");
             if (_mom != null) _mom.LookAhead();
+        }
+
+        /// The steak's done just right: with the tutorial's caps, both faces at medium rare and both crusts at their best
+        /// (so it rates perfect); otherwise, anywhere in the red.
+        bool Perfect() => WaitsForPlayer
+            ? _steak.Doneness >= SteakCooking.Target - 0.005f && _steak.UpSear >= 0.97f && _steak.DownSear >= 0.97f
+            : _steak.Doneness >= 0.66f;
+
+        /// Her spoonfuls of butter over the top, while she talks.
+        IEnumerator Spoon(int times)
+        {
+            for (int i = 0; i < times; i++) { yield return new WaitForSeconds(0.8f); _steak.AddButter(); }
         }
 
         /// Mom says a line (and does `act`, her part, as she says it); it stays until you move it on, or for `seconds`
@@ -158,45 +180,46 @@ namespace Dinner
             yield return new WaitForSeconds(1.8f);
         }
 
-        /// The crust bar's full: the moment slows nearly to a stop and waits for you to flip. She doesn't do this one
-        /// for you; she keeps asking. Time comes back up to speed the moment you press F (or click it).
-        IEnumerator FlipWhenFull()
+        /// A big moment (the flip, the serve): time slows nearly to a stop (the Life Stage's SlowMotion), the key
+        /// pulses, and she waits for it, asking again every few seconds, never doing it herself; the steak waits too.
+        /// `onPressed` runs the moment it's pressed, then time comes back up to speed.
+        IEnumerator SlowForKey(string key, string line, string nag, Action onPressed)
         {
-            Expected = "F"; _pressed = false;
-            _hud.Reveal("F");
-            _hud.HighlightKey("F");
-            _hud.CrustFull(true);
+            Expected = key; _pressed = false;
+            _hud.Reveal(key);
+            _hud.HighlightKey(key);
             _hud.Flash(0.12f);
-            Say("It's full! Flip them!" + Press("F"), 1.6f);
-            Holding(true);   // a perfect crust, held there until you flip
-            float since = 0f;
+            Say(line + Press(key), 1.6f);
+            Holding(true);
+            float slow = SlowMotion, since = 0f;
             while (!_pressed)
             {
                 if (DinnerHUD.Paused) { yield return null; continue; }   // Settings holds time at 0; leave it
-                Time.timeScale = Mathf.MoveTowards(Time.timeScale, SlowMotion, Time.unscaledDeltaTime * 2.5f);
-                _hud.SetSlowMo(Mathf.InverseLerp(1f, SlowMotion, Time.timeScale));
+                if (slow < 1f)
+                {
+                    Time.timeScale = Mathf.MoveTowards(Time.timeScale, slow, Time.unscaledDeltaTime * 2.5f);
+                    _hud.SetSlowMo(Mathf.InverseLerp(1f, slow, Time.timeScale));
+                }
                 since += Time.unscaledDeltaTime;
-                if (since > 6f) { since = 0f; Say("Go on, press F!" + Press("F"), 1.2f); _hud.Flash(0.1f); }
+                if (since > 6f) { since = 0f; Say(nag + Press(key), 1.2f); _hud.Flash(0.1f); }
                 yield return null;
             }
             Expected = "";
             _hud.HighlightKey("");
             Holding(false);
-            _hud.WatchCrust(false);   // straight away: lit on the other side now, it would read as "flip again"
+            onPressed?.Invoke();
             while (Time.timeScale < 1f)
             {
                 if (DinnerHUD.Paused) { yield return null; continue; }
                 Time.timeScale = Mathf.MoveTowards(Time.timeScale, 1f, Time.unscaledDeltaTime * 4f);
-                _hud.SetSlowMo(Mathf.InverseLerp(1f, SlowMotion, Time.timeScale));
+                _hud.SetSlowMo(slow < 1f ? Mathf.InverseLerp(1f, slow, Time.timeScale) : 0f);
                 yield return null;
             }
             _hud.SetSlowMo(0f);
-            Say(Praise() + " You flipped it yourself.", 1.2f);
-            yield return new WaitForSeconds(1.4f);
         }
 
-        /// How slow the flip moment gets (Time.timeScale).
-        public const float SlowMotion = 0.15f;
+        /// How slow the tutorial's big moments get (Time.timeScale): the Life Stage's SlowMotion, 1 for none.
+        float SlowMotion => _profile != null ? Mathf.Clamp(_profile.SlowMotion, 0.05f, 1f) : 1f;
 
         static string Praise()
         {
