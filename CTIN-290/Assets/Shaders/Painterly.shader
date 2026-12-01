@@ -135,7 +135,8 @@ Shader "Hidden/Dinner/Painterly"
                     float depthEdge = smoothstep(0.012, 0.035, lap);
                     float3 nA = SampleSceneNormals(uv + e), nB = SampleSceneNormals(uv - e);
                     float3 nC = SampleSceneNormals(uv + float2(-e.x, e.y)), nD = SampleSceneNormals(uv + float2(e.x, -e.y));
-                    float normalEdge = smoothstep(0.55, 1.1, length(nA - nB) + length(nC - nD));
+                    // (only sharp creases, a box's edges: the facets of a low-poly ball or pan are left unlined)
+                    float normalEdge = smoothstep(1.25, 1.9, length(nA - nB) + length(nC - nD));
                     float line_ = saturate(max(depthEdge, normalEdge)) * _PainterlyOutline;
                     col = lerp(col, col * float3(0.16, 0.12, 0.11), line_);
                 }

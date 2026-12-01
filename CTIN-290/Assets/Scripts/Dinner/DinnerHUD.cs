@@ -23,7 +23,7 @@ namespace Dinner
         [Tooltip("How strong that glow is at its brightest.")]
         [Range(0f, 1f)] public float KeyGlowStrength = 0.85f;
         [Tooltip("The Side A / Side B cards, as a fraction of their drawn size.")]
-        [Range(0.4f, 1f)] public float SideCardScale = 0.62f;
+        [Range(0.4f, 1f)] public float SideCardScale = 1f;
         [Tooltip("Title, Settings and end-screen buttons, as a multiple of their drawn size.")]
         [Range(0.7f, 1.25f)] public float ButtonScale = 1f;
     }
@@ -926,10 +926,12 @@ namespace Dinner
             if (_watchCrust)
             {
                 float bob = 6f * Mathf.Sin(Time.unscaledTime * (_crustFull ? 8f : 3.5f));
-                // the tag stays on the screen; its pointer slides along it to stay under the card
-                _crustTip.anchoredPosition = new Vector2(Mathf.Lerp(_crustTip.anchoredPosition.x, Mathf.Max(tipX, 24f + 160f), 1f - Mathf.Exp(-dt * 10f)), -TipDrop + bob);
-                _crustTipArrow.anchoredPosition = new Vector2(Mathf.Clamp(tipX - _crustTip.anchoredPosition.x, -130f, 130f), 12f);
+                // the tag is as wide as its words and stays on the screen; its pointer slides along it to stay under the card
                 _crustTipText.text = _crustFull ? "Full! Press F" : "Flip when this fills";
+                float tagWidth = Mathf.Max(240f, _crustTipText.preferredWidth + 64f);
+                _crustTip.sizeDelta = new Vector2(tagWidth, 62f);
+                _crustTip.anchoredPosition = new Vector2(Mathf.Lerp(_crustTip.anchoredPosition.x, Mathf.Max(tipX, 24f + tagWidth * 0.5f), 1f - Mathf.Exp(-dt * 10f)), -TipDrop + bob);
+                _crustTipArrow.anchoredPosition = new Vector2(Mathf.Clamp(tipX - _crustTip.anchoredPosition.x, -(tagWidth * 0.5f - 34f), tagWidth * 0.5f - 34f), 12f);
             }
         }
     }

@@ -26,8 +26,9 @@ Levels 3–4 show everything. Per level: `ShownAtStart` on the Life Stage asset 
 moves on by itself: each of Mom's lines waits for a click (or Space / Enter; the box says *click to continue*),
 each key she asks for waits as long as it takes (she asks again every few seconds and never does it for you),
 and while she's waiting the steak sizzles without cooking (`SteakCooking.Hold`). The steak can't go past a
-perfect medium rare or a perfect crust (`DoneCap` / `SearCap`), so the tutorial always ends on a steak that
-rates 100.
+perfect medium rare or a perfect crust (`DoneCap` / `SearCap`), and the butter can't burn. Mom calls the serve as
+soon as the Heat bar's orange is in the red and the second crust is done, and the steak is made exactly perfect
+at that moment (`MakePerfect`), so the tutorial always ends on a steak that rates 100.
 
 **Its two big moments, the flip and the serve.** When the side cards appear, the crust bar of the side in the
 pan glows and a tag under its card says *Flip when this fills*. The crust bar is full at a good crust, so "full
@@ -143,7 +144,7 @@ buttons, sliders), the small icons and the text helpers are in `UIKit`.
   A key prompt in the line (*press F*) has a glow behind it that pulses with the lit key; plain lines don't.
   At the pan the friends' lines are muffled dots with no name, and the box narrows to clear the keys.
 - **Right — Space**: the friends icon at the pan; a pan icon while you're facing the table.
-- **Top left, under Serve — Side A / Side B**: small red-banded cards (62% of their drawn size), salt, butter
+- **Top left, under Serve — Side A / Side B**: red-banded cards (their size is `Hud > SideCardScale`), salt, butter
   and crust written on their lines. The face in the pan glows orange round its card and says *in the pan*.
   Butter reaches the face in the pan while it sits in melted butter, and the face up each time you baste
   (display only; the score uses overall basting). They used to sit along the bottom, crowding the dialogue.

@@ -251,6 +251,8 @@ MonoBehaviour:
   ChairMaterial: Tauari wood.001
   RoomMaterial: Material.026
   ChairSeats: []
+  FloorSlab: {fileID: 0}
+  Backdrop: {fileID: 0}
   RoomBounds:
     m_Center: {x: 0, y: 0, z: 0}
     m_Extent: {x: 0, y: 0, z: 0}
@@ -296,6 +298,11 @@ MonoBehaviour:
   StoveBurning: {fileID: 0}
   CounterSpot: {x: 0.75, y: 1.6, z: -0.8}
   CounterSpot2: {x: 0.18, y: 1.6, z: -1.7}
+  Hud:
+    KeyGlow: {r: 0.984, g: 0.69, b: 0.231, a: 1}
+    KeyGlowStrength: 0.85
+    SideCardScale: 1
+    ButtonScale: 1
   DisplayFont: {fileID: 11400000, guid: e94ed1c2dd77825419dc4ffc937ef5c8, type: 2}
   TextFont: {fileID: 11400000, guid: d750796d61124ae4a95e4b9a7457194b, type: 2}
 --- !u!4 &1054377875
