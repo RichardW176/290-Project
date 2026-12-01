@@ -248,12 +248,6 @@ MonoBehaviour:
   TableCenter: {x: -0.95, y: 1.45, z: 0.74}
   TableSize: {x: 2.05, y: 0.37, z: 2.18}
   SeatHeight: 0.95
-  HideMaterials:
-  - Material.013
-  - Material.014
-  - Material.016
-  - Material.002
-  - Material.001
   ChairMaterial: Tauari wood.001
   RoomMaterial: Material.026
   ChairSeats: []
@@ -264,6 +258,13 @@ MonoBehaviour:
   WallColor: {r: 0.8, g: 0.68, b: 0.58, a: 1}
   Stage: 1
   NextLevel: Level3
+  UseSceneCameraForIntro: 0
+  EndShot: {fileID: 0}
+  EndShotFrom: {x: 0.95, y: 0.5, z: 1.2}
+  EndShotAt: {x: -0.15, y: 0.05, z: -0.05}
+  EndShotFov: 38
+  Dialogue: 0
+  StoveFront: 0
   CookingMinutesPerSecond: 0.6
   RatingSeconds: 5
   Pack:
@@ -291,6 +292,8 @@ MonoBehaviour:
     CuttingBoard: {fileID: 4854795617310690723, guid: ca8f3b99dae44e4408fa7db19e583cad, type: 3}
     KitchenKnife: {fileID: 2419355251282323390, guid: 51fdbb4f8c1ba6449b32d3ce4ded5a7e, type: 3}
     Milk: {fileID: 2661119575033824818, guid: e2edf68e4ae56a749891560fe164b9a7, type: 3}
+  StoveFlame: {fileID: 0}
+  StoveBurning: {fileID: 0}
   CounterSpot: {x: 0.75, y: 1.6, z: -0.8}
   CounterSpot2: {x: 0.18, y: 1.6, z: -1.7}
   DisplayFont: {fileID: 11400000, guid: e94ed1c2dd77825419dc4ffc937ef5c8, type: 2}
@@ -321,6 +324,7 @@ GameObject:
   - component: {fileID: 1058169230}
   - component: {fileID: 1058169229}
   - component: {fileID: 1058169228}
+  - component: {fileID: 1058169231}
   m_Layer: 0
   m_Name: Main Camera
   m_TagString: MainCamera
@@ -397,6 +401,99 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: 0.077609, y: 0.8967611, z: -0.1743127, w: 0.39926374}
   m_LocalPosition: {x: -4.65, y: 3.66, z: 3.94}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1058169231
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1058169227}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a79441f348de89743a2939f4d699eac1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.UniversalAdditionalCameraData
+  m_RenderShadows: 1
+  m_RequiresDepthTextureOption: 2
+  m_RequiresOpaqueTextureOption: 2
+  m_CameraType: 0
+  m_Cameras: []
+  m_RendererIndex: -1
+  m_VolumeLayerMask:
+    serializedVersion: 2
+    m_Bits: 1
+  m_VolumeTrigger: {fileID: 0}
+  m_VolumeFrameworkUpdateModeOption: 2
+  m_RenderPostProcessing: 1
+  m_Antialiasing: 0
+  m_AntialiasingQuality: 2
+  m_StopNaN: 0
+  m_Dithering: 0
+  m_ClearDepth: 1
+  m_AllowXRRendering: 1
+  m_AllowHDROutput: 1
+  m_UseScreenCoordOverride: 0
+  m_ScreenSizeOverride: {x: 0, y: 0, z: 0, w: 0}
+  m_ScreenCoordScaleBias: {x: 0, y: 0, z: 0, w: 0}
+  m_RequiresDepthTexture: 0
+  m_RequiresColorTexture: 0
+  m_TaaSettings:
+    m_Quality: 3
+    m_FrameInfluence: 0.1
+    m_JitterScale: 1
+    m_MipBias: 0
+    m_VarianceClampScale: 0.9
+    m_ContrastAdaptiveSharpening: 0
+  m_Version: 2
+--- !u!1 &1525741771
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1525741773}
+  - component: {fileID: 1525741772}
+  m_Layer: 0
+  m_Name: Global Volume
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1525741772
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1525741771}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 172515602e62fb746b5d573b38a5fe58, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.RenderPipelines.Core.Runtime::UnityEngine.Rendering.Volume
+  m_IsGlobal: 1
+  priority: 1
+  blendDistance: 0
+  weight: 1
+  sharedProfile: {fileID: 11400000, guid: 5173640ed56c17844a703777935c07c3, type: 2}
+--- !u!4 &1525741773
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1525741771}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -1061,3 +1158,4 @@ SceneRoots:
   - {fileID: 2126685331}
   - {fileID: 966699902}
   - {fileID: 1604462415}
+  - {fileID: 1525741773}

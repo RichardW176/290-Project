@@ -138,6 +138,8 @@ namespace Dinner
             // camera
             if (cam == null) cam = new GameObject("Main Camera", typeof(Camera), typeof(AudioListener)) { tag = "MainCamera" }.GetComponent<Camera>();
             cam.nearClipPlane = 0.05f;
+            // post-processing on: the scene's Global Volume (tonemapping, bloom, colour, the painterly look) needs it
+            UnityEngine.Rendering.Universal.CameraExtensions.GetUniversalAdditionalCameraData(cam).renderPostProcessing = true;
             _cam = cam.GetComponent<AttentionCamera>();
             if (_cam == null) _cam = cam.gameObject.AddComponent<AttentionCamera>();
             ComputePoses();
@@ -637,7 +639,8 @@ namespace Dinner
             var l = new GameObject(name).AddComponent<Light>();
             l.transform.position = pos;
             l.type = LightType.Point; l.color = color; l.intensity = intensity; l.range = range;
-            l.shadows = LightShadows.None;
+            l.shadows = LightShadows.Soft;   // warm soft shadows at night, when the lamps carry the kitchen (PC quality; costs a little)
+            l.shadowStrength = 0.65f;
             return l;
         }
 
