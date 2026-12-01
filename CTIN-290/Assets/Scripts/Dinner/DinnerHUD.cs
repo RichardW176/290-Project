@@ -422,24 +422,27 @@ namespace Dinner
             var dim = Node("Settings", root, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
             Panel(dim, new Color(0.05f, 0.04f, 0.03f, 0.55f), 0f).raycastTarget = true;   // and nothing under it takes clicks
             _settings = dim.gameObject.AddComponent<CanvasGroup>();
-            var size = new Vector2(500f, 600f);
+            var size = new Vector2(500f, 706f);
             var card = At("Card", dim, new Vector2(0.5f, 0.5f), new Vector2(0f, -6f), size);
             var paper = card.gameObject.AddComponent<Image>();
             paper.sprite = UIArt.Card(size, UIArt.Green, 82f, 0f, 5);
             paper.raycastTarget = true;
             Lettered(Label(Node("Title", card, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, -44f), new Vector2(0f, 96f)), "Settings", 86f, UIArt.Letter, TextAlignmentOptions.Center, true), 0.3f);
             var buttonSize = new Vector2(372f, 90f);
-            var menu = KitButton(card, "Menu", new Vector2(0.5f, 1f), new Vector2(14f, -150f), buttonSize, GoToMenu);
-            var exit = KitButton(card, "Exit Game", new Vector2(0.5f, 1f), new Vector2(14f, -258f), buttonSize, QuitGame);
-            _settingsButtons.Add(menu); _settingsButtons.Add(exit);
-            _settingsFirst = menu.button;
-            var music = SettingSlider(card, "Music", -354f, GameSettings.Music, v => GameSettings.Music = v);
-            var sfx = SettingSlider(card, "Sound Effects", -458f, GameSettings.Sfx, v => GameSettings.Sfx = v);
+            // Resume first (and selected): back exactly where you were, time, sound and keys as they were
+            var resume = KitButton(card, "Resume", new Vector2(0.5f, 1f), new Vector2(14f, -150f), buttonSize, () => OpenSettings(false));
+            var menu = KitButton(card, "Menu", new Vector2(0.5f, 1f), new Vector2(14f, -258f), buttonSize, GoToMenu);
+            var exit = KitButton(card, "Exit Game", new Vector2(0.5f, 1f), new Vector2(14f, -366f), buttonSize, QuitGame);
+            _settingsButtons.Add(resume); _settingsButtons.Add(menu); _settingsButtons.Add(exit);
+            _settingsFirst = resume.button;
+            var music = SettingSlider(card, "Music", -462f, GameSettings.Music, v => GameSettings.Music = v);
+            var sfx = SettingSlider(card, "Sound Effects", -566f, GameSettings.Sfx, v => GameSettings.Sfx = v);
             // the arrow keys: down through the buttons and the sliders (left and right then set a slider)
-            menu.button.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnDown = exit.button, selectOnUp = sfx };
+            resume.button.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnDown = menu.button, selectOnUp = sfx };
+            menu.button.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnDown = exit.button, selectOnUp = resume.button };
             exit.button.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnDown = music, selectOnUp = menu.button };
             music.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnDown = sfx, selectOnUp = exit.button };
-            sfx.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnDown = menu.button, selectOnUp = music };
+            sfx.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnDown = resume.button, selectOnUp = music };
             _settings.alpha = 0f;
             _settings.blocksRaycasts = _settings.interactable = false;
         }
